@@ -1,0 +1,41 @@
+/* Başlangıç: olay bağlama ve ilk çalıştırma */
+'use strict';
+
+/* ───────────────── 19) BAŞLANGIÇ ───────────────── */
+// Ses motorunu ilk kullanıcı etkileşiminde uyandır (tarayıcı autoplay politikası)
+['pointerdown','keydown'].forEach(ev =>
+  window.addEventListener(ev, () => ac(), {once:true, passive:true}));
+
+// Fiziksel klavye desteği (masaüstü test için)
+window.addEventListener('keydown', e => {
+  if (!$('#view-pos').classList.contains('hidden') && $('#modalPrompt').classList.contains('hidden')){
+    if (/^[0-9]$/.test(e.key)) pressKey(e.key);
+    else if (e.key === 'Backspace') pressKey('del');
+    else if (e.key === 'Escape') { digits=''; renderAmount(); }
+    else if (e.key === 'Enter') $('#btnPay').click();
+  }
+  if (e.key === 'Escape'){
+    if (!$('#scanOverlay').classList.contains('hidden')) NFC.stop();
+    if (!$('#resultOverlay').classList.contains('hidden')) hideResult();
+  }
+});
+
+// Sekme arka plana alınırsa NFC taramasını durdur (pil/izin hijyeni)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && NFC.ctrl) NFC.stopReader();
+});
+
+initNfcBadge();
+renderAmount();
+renderAll();
+try {
+  runAutomation(); runCreditCycle(); renderCtype(); applyTheme(); renderAll(); backupCheck();
+  if (SESS && SESS.role === 'merchant') enterMerchant();
+  else showLogin();
+} catch(e){ console.warn('Otomasyon hatası:', e); }
+
+console.log('%cArın Lirası (AL) — Simüle POS hazır.', 'color:#f59e0b;font-weight:bold');
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
