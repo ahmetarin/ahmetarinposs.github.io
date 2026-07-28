@@ -1,0 +1,2355 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0a0b10">
+<title>Arın Lirası (AL) — Simüle POS</title>
+
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="description" content="Kişisel simüle POS terminali.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Arın Lirası">
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          ink:     { 900:'#07080c', 800:'#0a0b10', 700:'#101219', 600:'#161923', 500:'#1e2230', 400:'#2a2f40' },
+          gold:    { 400:'#fbbf24', 500:'#f59e0b', 600:'#d97706' },
+        },
+        fontFamily: { mono: ['ui-monospace','SFMono-Regular','Menlo','monospace'] }
+      }
+    }
+  }
+</script>
+
+<style>
+  /* --- Tailwind CDN yüklenmezse (çevrimdışı) en azından okunur kalsın --- */
+  html,body{background:#0a0b10;color:#e5e7eb;}
+  *{-webkit-tap-highlight-color:transparent;}
+  body{
+    font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+    overscroll-behavior-y:none;
+    background:
+      radial-gradient(1100px 620px at 50% -12%, rgba(245,158,11,.10), transparent 62%),
+      radial-gradient(900px 520px at 10% 110%, rgba(16,185,129,.07), transparent 60%),
+      #0a0b10;
+    min-height:100dvh;
+  }
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-thumb{background:#2a2f40;border-radius:9px}
+  input,button,select{font-family:inherit}
+  input[type=number]::-webkit-outer-spin-button,
+  input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  input[type=number]{-moz-appearance:textfield}
+
+  .glass{background:rgba(22,25,35,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+  .safe-b{padding-bottom:calc(env(safe-area-inset-bottom,0px))}
+
+  /* Tuş basma efekti */
+  .key{transition:transform .07s ease, background .15s ease, box-shadow .15s ease}
+  .key:active{transform:scale(.94);background:#2a2f40}
+
+  /* NFC dalga animasyonu */
+  @keyframes wave{0%{transform:scale(.55);opacity:.85}100%{transform:scale(2.1);opacity:0}}
+  .wave{animation:wave 2s cubic-bezier(.2,.6,.3,1) infinite}
+  .wave:nth-child(2){animation-delay:.5s}
+  .wave:nth-child(3){animation-delay:1s}
+  @keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+  .floaty{animation:floaty 2.4s ease-in-out infinite}
+
+  /* Sonuç ekranı */
+  @keyframes popIn{0%{transform:scale(.7);opacity:0}60%{transform:scale(1.06)}100%{transform:scale(1);opacity:1}}
+  .pop{animation:popIn .38s cubic-bezier(.2,.9,.3,1.2) both}
+  @keyframes drawTick{to{stroke-dashoffset:0}}
+  .tick{stroke-dasharray:48;stroke-dashoffset:48;animation:drawTick .45s .18s ease forwards}
+  @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-11px)}40%{transform:translateX(11px)}60%{transform:translateX(-7px)}80%{transform:translateX(7px)}}
+  .shake{animation:shake .5s ease}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+  .fadeUp{animation:fadeUp .26s ease both}
+  @keyframes sheetUp{from{opacity:0;transform:translateY(26px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+  .sheet{animation:sheetUp .24s cubic-bezier(.2,.8,.3,1) both}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+  .blink{animation:blink 1s steps(1) infinite}
+
+  .hidden{display:none !important}
+
+/* ── Açık tema ── */
+body.lightmode { background:#f4f5f7 !important; color:#12141c !important; }
+body.lightmode .card,
+body.lightmode .glass { background:#ffffff !important; border-color:rgba(0,0,0,.08) !important; }
+body.lightmode .bg-ink-900,
+body.lightmode .bg-ink-800 { background:#eceef2 !important; }
+body.lightmode .bg-ink-700 { background:#ffffff !important; }
+body.lightmode .bg-ink-600\/70,
+body.lightmode .bg-ink-600 { background:#f7f8fa !important; }
+body.lightmode .bg-ink-500 { background:#e3e6ec !important; }
+body.lightmode .text-gray-300,
+body.lightmode .text-gray-400 { color:#42474f !important; }
+body.lightmode .text-gray-500 { color:#5b616b !important; }
+body.lightmode .text-gray-600 { color:#7b818b !important; }
+body.lightmode .border-white\/5,
+body.lightmode .border-white\/6,
+body.lightmode .border-white\/10 { border-color:rgba(0,0,0,.10) !important; }
+body.lightmode .key { color:#12141c; }
+body.lightmode input, body.lightmode select { color:#12141c !important; }
+body.lightmode #loginScreen { background:#f4f5f7 !important; }
+body.lightmode .text-gold-400 { color:#b07d10 !important; }
+</style>
+</head>
+
+<body class="text-gray-200 antialiased">
+
+<!-- ══════════════════════════ HEADER ══════════════════════════ -->
+
+<!-- ══════════════════════════ GİRİŞ EKRANI ══════════════════════════ -->
+<div id="loginScreen" class="fixed inset-0 z-[80] bg-ink-900 flex flex-col items-center justify-center px-6">
+  <div class="w-full max-w-sm space-y-5">
+
+    <div class="text-center mb-2">
+      <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-gold-400 to-gold-600 grid place-items-center text-ink-900 font-black text-2xl mb-3">AL</div>
+      <h1 class="font-black text-xl">Arın Lirası</h1>
+      <p class="text-xs text-gray-500 mt-1">Kart Yönetim Sistemi</p>
+    </div>
+
+    <!-- Satıcı şifre -->
+    <div id="loginMerchantBox" class="space-y-3">
+      <p class="text-sm text-gray-400 text-center">Terminale giriş için şifre gerekli</p>
+      <input id="loginPass" type="password" placeholder="Şifre"
+        class="w-full bg-ink-800 border border-white/10 rounded-xl px-4 py-3 text-center tracking-widest outline-none focus:border-gold-400/50">
+      <p id="loginErr" class="text-xs text-red-400 h-4 text-center"></p>
+      <div class="flex gap-2">
+        <button id="loginPassGo" class="w-full py-3 rounded-xl bg-gold-400 text-ink-900 font-black text-sm">GİRİŞ YAP</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<header class="glass sticky top-0 z-30 border-b border-white/5">
+  <div class="mx-auto max-w-2xl px-4 py-3 flex items-center gap-3">
+    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 grid place-items-center shadow-lg shadow-amber-900/30 shrink-0">
+      <span class="text-ink-900 font-black text-lg">₳</span>
+    </div>
+    <div class="min-w-0 flex-1">
+      <h1 class="font-bold text-[15px] leading-tight truncate">Arın Lirası <span class="text-gold-400">(AL)</span></h1>
+      <p class="text-[11px] text-gray-500 leading-tight">Simüle POS &amp; Kart Yönetim Sistemi</p>
+    </div>
+    <div id="nfcBadge" class="text-[10px] font-semibold px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 shrink-0">
+      <span id="nfcDot" class="w-1.5 h-1.5 rounded-full bg-gray-500"></span><span id="nfcTxt">…</span>
+    </div>
+  </div>
+</header>
+
+<main class="mx-auto max-w-2xl px-4 pt-4 pb-32">
+
+  <!-- ══════════════════════════ POS TERMİNALİ ══════════════════════════ -->
+  <section id="view-pos" class="space-y-4">
+
+    <!-- Tutar ekranı -->
+    <div class="rounded-3xl border border-white/8 bg-gradient-to-b from-ink-600 to-ink-700 p-5 shadow-2xl shadow-black/40">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-[11px] uppercase tracking-widest text-gray-500 font-semibold">Tahsil Edilecek Tutar</span>
+        <span class="text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">TERMİNAL AKTİF</span>
+      </div>
+      <div class="flex items-end justify-end gap-2 py-2">
+        <span id="posAmount" class="font-mono font-black text-5xl sm:text-6xl tracking-tight tabular-nums text-white leading-none">0</span>
+        <span id="curBig" class="text-gold-400 font-bold text-xl pb-1">AL</span>
+      </div>
+      <div class="flex gap-2 mt-2">
+        <button data-quick="50"   class="key flex-1 py-2 rounded-xl bg-ink-500/70 border border-white/5 text-xs font-semibold text-gray-300">+50</button>
+        <button data-quick="100"  class="key flex-1 py-2 rounded-xl bg-ink-500/70 border border-white/5 text-xs font-semibold text-gray-300">+100</button>
+        <button data-quick="250"  class="key flex-1 py-2 rounded-xl bg-ink-500/70 border border-white/5 text-xs font-semibold text-gray-300">+250</button>
+        <button data-quick="1000" class="key flex-1 py-2 rounded-xl bg-ink-500/70 border border-white/5 text-xs font-semibold text-gray-300">+1000</button>
+      </div>
+    </div>
+
+    <!-- Numpad -->
+    <div id="numpad" class="grid grid-cols-3 gap-2.5">
+      <button data-k="1" class="key py-5 rounded-2xl bg-ink-600 border border-white/5 text-2xl font-bold">1</button>
+      <button data-k="2" class="key py-5 rounded-2xl bg-ink-600 border border-white/5 text-2xl font-bold">2</button>
+      <button data-k="3" class="key py-5 rounded-2xl bg-ink-600 border border-white/5 text-2xl font-bold">3</button>
+      <button data-k="4" class="key py-5 rounded-2xl bg-ink-600 border border-white/5 text-2xl font-bold">4</button>
+      <button data-k="5" class="key py-5 rounded-2xl bg-ink-600 border border-white/5 text-2xl font-bold">5</button>
+      <button data-k="6" class="key py-5 rounded-2xl bg-ink-600 border border-white/5 text-2xl font-bold">6</button>
+      <button data-k="7" class="key py-5 rounded-2xl bg-ink-600 border border-white/5 text-2xl font-bold">7</button>
+      <button data-k="8" class="key py-5 rounded-2xl bg-ink-600 border border-white/5 text-2xl font-bold">8</button>
+      <button data-k="9" class="key py-5 rounded-2xl bg-ink-600 border border-white/5 text-2xl font-bold">9</button>
+      <button data-k="00" class="key py-5 rounded-2xl bg-ink-600 border border-white/5 text-2xl font-bold text-gray-400">00</button>
+      <button data-k="0" class="key py-5 rounded-2xl bg-ink-600 border border-white/5 text-2xl font-bold">0</button>
+      <button data-k="del" class="key py-5 rounded-2xl bg-ink-500 border border-white/5 grid place-items-center" aria-label="Sil">
+        <svg class="w-6 h-6 text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/></svg>
+      </button>
+    </div>
+
+    <div class="grid grid-cols-4 gap-2.5">
+      <button id="btnClear" class="key col-span-1 py-4 rounded-2xl bg-ink-600 border border-white/5 font-bold text-red-400 text-sm">C</button>
+      <div class="col-span-3 space-y-2 mb-1">
+        <div>
+          <p class="text-[10px] text-gray-500 uppercase font-bold mb-1.5 tracking-wider">Taksit <span class="text-gray-600 normal-case font-normal">(sadece kredi kartı)</span></p>
+          <div id="instRow" class="grid grid-cols-5 gap-1.5"></div>
+        </div>
+      </div>
+      <button id="btnQR" class="key col-span-3 py-3 rounded-2xl bg-white/5 border border-white/10 text-gray-300 font-bold text-sm flex items-center justify-center gap-2 mb-1">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 19h2v2h-2zM14 19h2v2h-2zM19 14h2v2h-2z"/></svg>
+        QR İLE ÖDE
+      </button>
+      <button id="btnPay" class="key col-span-3 py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-ink-900 font-black text-base shadow-lg shadow-emerald-900/40 flex items-center justify-center gap-2">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 8.5a8 8 0 0 1 0 7M10 5.5a13 13 0 0 1 0 13M14 3a17 17 0 0 1 0 18M18 6a11 11 0 0 1 0 12"/></svg>
+        KART OKUT
+      </button>
+    </div>
+
+    <!-- Özet -->
+    <div class="grid grid-cols-3 gap-2.5 pt-1">
+      <div class="rounded-2xl bg-ink-600/60 border border-white/5 p-3">
+        <p class="text-[10px] text-gray-500 uppercase tracking-wider font-semibold">Kart</p>
+        <p id="statCards" class="font-mono font-bold text-lg text-white">0</p>
+      </div>
+      <div class="rounded-2xl bg-ink-600/60 border border-white/5 p-3">
+        <p class="text-[10px] text-gray-500 uppercase tracking-wider font-semibold">Dolaşımda</p>
+        <p id="statTotal" class="font-mono font-bold text-lg text-gold-400">0</p>
+      </div>
+      <div class="rounded-2xl bg-ink-600/60 border border-white/5 p-3">
+        <p class="text-[10px] text-gray-500 uppercase tracking-wider font-semibold">Bugün</p>
+        <p id="statToday" class="font-mono font-bold text-lg text-emerald-400">0</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════ ADMİN / KARTLAR ══════════════════════════ -->
+  <section id="view-admin" class="space-y-4 hidden">
+
+  <div class="card p-4 space-y-3">
+    <p class="text-xs uppercase tracking-wider text-gray-500 font-bold">Kredi & Transfer İşlemleri</p>
+    <div class="grid grid-cols-3 gap-2">
+      <button id="btnDebt"     class="py-2.5 rounded-xl bg-red-500/12 border border-red-500/25 text-red-400 text-[11px] font-bold">💸 BORÇ ÖDE</button>
+      <button id="btnStmt"     class="py-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-300 text-[11px] font-bold">🧾 EKSTRE</button>
+      <button id="btnTransfer" class="py-2.5 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-400 text-[11px] font-bold">🔄 TRANSFER</button>
+    </div>
+  </div>
+
+    <button id="btnNewCard" class="w-full py-4 rounded-2xl bg-gradient-to-r from-gold-500 to-gold-600 text-ink-900 font-black flex items-center justify-center gap-2 shadow-lg shadow-amber-900/30">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      YENİ KART EKLE / TANIMLA
+    </button>
+
+    <div class="flex gap-2">
+      <div class="relative flex-1">
+        <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.7" y2="16.7"/></svg>
+        <input id="cardSearch" type="text" placeholder="Kart sahibi veya ID ara…" class="w-full bg-ink-600 border border-white/5 rounded-xl pl-9 pr-3 py-3 text-sm outline-none focus:border-gold-500/50 placeholder:text-gray-600">
+      </div>
+      <button id="btnBackup" class="px-3.5 rounded-xl bg-ink-600 border border-white/5 text-gray-400" title="Yedekle / Geri Yükle">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      </button>
+    </div>
+
+    <div id="cardList" class="space-y-2.5"></div>
+  </section>
+
+  <!-- ══════════════════════════ İŞLEM GEÇMİŞİ ══════════════════════════ -->
+  <section id="view-log" class="space-y-4 hidden">
+
+  <div class="card p-3">
+    <div class="grid grid-cols-2 gap-2">
+      <label class="block"><span class="text-[10px] text-gray-500 uppercase font-bold">Başlangıç</span>
+        <input id="logFrom" type="date" class="w-full mt-1 bg-ink-800 border border-white/10 rounded-xl px-2.5 py-2 text-xs outline-none focus:border-gold-400/50"></label>
+      <label class="block"><span class="text-[10px] text-gray-500 uppercase font-bold">Bitiş</span>
+        <input id="logTo" type="date" class="w-full mt-1 bg-ink-800 border border-white/10 rounded-xl px-2.5 py-2 text-xs outline-none focus:border-gold-400/50"></label>
+    </div>
+    <button id="logClear" class="w-full mt-2 py-1.5 rounded-lg bg-white/5 text-[10px] font-bold text-gray-400">FİLTREYİ TEMİZLE</button>
+  </div>
+
+    <div class="flex gap-2 overflow-x-auto pb-1" id="logFilters">
+      <button data-f="all"      class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold border border-gold-500/40 bg-gold-500/15 text-gold-400">Tümü</button>
+      <button data-f="payment"  class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold border border-white/5 bg-ink-600 text-gray-400">Harcama</button>
+      <button data-f="topup"    class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold border border-white/5 bg-ink-600 text-gray-400">Yükleme</button>
+      <button data-f="refunded" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold border border-white/5 bg-ink-600 text-gray-400">İade Edilen</button>
+    </div>
+    <div id="logList" class="space-y-2.5"></div>
+    <button id="btnClearLog" class="w-full py-3 rounded-xl bg-ink-600 border border-red-500/20 text-red-400 text-xs font-bold">TÜM GEÇMİŞİ TEMİZLE</button>
+  </section>
+
+<!-- ══════════════════════════ PANEL (Admin) ══════════════════════════ -->
+<section id="view-panel" class="space-y-4 hidden">
+
+  <!-- Kilit ekranı -->
+  <div id="panelLock" class="card p-6 text-center space-y-4">
+    <div class="w-14 h-14 mx-auto rounded-2xl bg-gold-400/10 grid place-items-center">
+      <svg class="w-7 h-7 text-gold-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+    </div>
+    <div>
+      <p class="font-bold text-lg">Yönetici Paneli</p>
+      <p class="text-xs text-gray-500 mt-1">Devam etmek için şifre gerekli</p>
+    </div>
+    <input id="panelPass" type="password" inputmode="text" placeholder="Şifre"
+      class="w-full bg-ink-800 border border-white/10 rounded-xl px-4 py-3 text-center tracking-widest outline-none focus:border-gold-400/50">
+    <button id="panelUnlock" class="w-full py-3 rounded-xl bg-gold-400 text-ink-900 font-bold">KİLİDİ AÇ</button>
+    <p id="panelErr" class="text-xs text-red-400 h-4"></p>
+  </div>
+
+  <!-- Panel içeriği -->
+  <div id="panelBody" class="hidden space-y-4">
+
+    <!-- Aile bütçesi -->
+    <div class="card p-4">
+      <div class="flex items-center justify-between mb-3">
+        <p class="text-xs uppercase tracking-wider text-gray-500 font-bold">Aile Bütçesi</p>
+        <button id="panelLockBtn" class="text-[10px] px-2 py-1 rounded-lg bg-white/5 text-gray-400">KİLİTLE</button>
+      </div>
+      <div id="budgetBox" class="space-y-2"></div>
+    </div>
+
+    <!-- Para birimi -->
+    <div class="card p-4 space-y-3">
+      <p class="text-xs uppercase tracking-wider text-gray-500 font-bold">Para Birimi</p>
+      <div class="grid grid-cols-4 gap-2">
+        <button data-cur="AL" class="curbtn py-2 rounded-xl bg-ink-800 border border-white/10 text-sm font-bold">AL</button>
+        <button data-cur="TL" class="curbtn py-2 rounded-xl bg-ink-800 border border-white/10 text-sm font-bold">TL</button>
+        <button data-cur="$"  class="curbtn py-2 rounded-xl bg-ink-800 border border-white/10 text-sm font-bold">$</button>
+        <button data-cur="€"  class="curbtn py-2 rounded-xl bg-ink-800 border border-white/10 text-sm font-bold">€</button>
+      </div>
+      <div class="flex gap-2">
+        <input id="curCustom" maxlength="8" placeholder="Kendi birimin…"
+          class="flex-1 bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-gold-400/50">
+        <button id="curSave" class="px-4 rounded-xl bg-gold-400 text-ink-900 font-bold text-sm">UYGULA</button>
+      </div>
+      <p class="text-[10px] text-gray-600">Sadece etiket değişir — tutarlar aynı kalır, kur çevrimi yapılmaz.</p>
+    </div>
+
+    <!-- Kart otomasyonu -->
+    <div class="card p-4 space-y-3">
+      <p class="text-xs uppercase tracking-wider text-gray-500 font-bold">Kart Otomasyonu</p>
+      <select id="autoCard" class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-gold-400/50"></select>
+      <div id="autoForm" class="space-y-3 hidden">
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block"><span class="text-[10px] text-gray-500 uppercase font-bold">Maaş tutarı</span>
+            <input id="aSalary" type="number" min="0" class="w-full mt-1 bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-gold-400/50"></label>
+          <label class="block"><span class="text-[10px] text-gray-500 uppercase font-bold">Kaç günde bir</span>
+            <input id="aSalaryDays" type="number" min="0" class="w-full mt-1 bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-gold-400/50"></label>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block"><span class="text-[10px] text-gray-500 uppercase font-bold">Fatura tutarı</span>
+            <input id="aBill" type="number" min="0" class="w-full mt-1 bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-gold-400/50"></label>
+          <label class="block"><span class="text-[10px] text-gray-500 uppercase font-bold">Kaç günde bir</span>
+            <input id="aBillDays" type="number" min="0" class="w-full mt-1 bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-gold-400/50"></label>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block"><span class="text-[10px] text-gray-500 uppercase font-bold">Faiz % (dönemlik)</span>
+            <input id="aRate" type="number" min="0" step="0.1" class="w-full mt-1 bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-gold-400/50"></label>
+          <label class="block"><span class="text-[10px] text-gray-500 uppercase font-bold">Kaç günde bir</span>
+            <input id="aRateDays" type="number" min="0" class="w-full mt-1 bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-gold-400/50"></label>
+        </div>
+        <button id="autoSave" class="w-full py-2.5 rounded-xl bg-gold-400 text-ink-900 font-bold text-sm">AYARLARI KAYDET</button>
+        <p class="text-[10px] text-gray-600">0 yazarsan o özellik kapanır. Otomasyon, uygulamayı her açtığında geçmiş dönemleri hesaplayıp işler.</p>
+      </div>
+    </div>
+
+    <!-- Tehlikeli bölge -->
+    <div class="card p-4 space-y-3 border-red-500/20">
+      <p class="text-xs uppercase tracking-wider text-red-400 font-bold">Tehlikeli Bölge</p>
+      <select id="delCard" class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-red-400/50"></select>
+      <button id="delBtn" class="w-full py-2.5 rounded-xl bg-red-500/15 text-red-400 font-bold text-sm border border-red-500/30">KARTI SİL</button>
+      <button id="banBtn" class="w-full py-2.5 rounded-xl bg-white/5 text-gray-300 font-bold text-sm">BLOKE AÇ / KAPAT</button>
+    </div>
+
+    <!-- Ayarlar -->
+    <div class="card p-4 space-y-3">
+      <p class="text-xs uppercase tracking-wider text-gray-500 font-bold">Ayarlar</p>
+
+      <div class="flex items-center justify-between py-1.5">
+        <div><p class="text-sm">Açık tema</p><p class="text-[10px] text-gray-600">Aydınlık renk paleti</p></div>
+        <button data-set="light" class="setbtn w-12 h-6 rounded-full relative transition"><span class="dot absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all"></span></button>
+      </div>
+
+      <div class="flex items-center justify-between py-1.5 border-t border-white/5">
+        <div><p class="text-sm">Ödeme animasyonu</p><p class="text-[10px] text-gray-600">Onay ekranında hareketli efekt</p></div>
+        <button data-set="anim" class="setbtn w-12 h-6 rounded-full relative transition"><span class="dot absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all"></span></button>
+      </div>
+
+      <div class="flex items-center justify-between py-1.5 border-t border-white/5">
+        <div><p class="text-sm">İşlem sesleri</p><p class="text-[10px] text-gray-600">Terminal onay/hata sesleri</p></div>
+        <button data-set="sound" class="setbtn w-12 h-6 rounded-full relative transition"><span class="dot absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all"></span></button>
+      </div>
+
+      <div class="flex items-center justify-between py-1.5 border-t border-white/5">
+        <div><p class="text-sm">Büyük işlem onayı</p><p class="text-[10px] text-gray-600">Yüksek tutarlarda ek soru</p></div>
+        <button data-set="bigask" class="setbtn w-12 h-6 rounded-full relative transition"><span class="dot absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all"></span></button>
+      </div>
+
+      <label class="block pt-2 border-t border-white/5">
+        <span class="text-[10px] text-gray-500 uppercase font-bold">Büyük işlem eşiği</span>
+        <input id="setBigLimit" type="number" min="0" class="w-full mt-1 bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm font-mono outline-none focus:border-gold-400/50">
+      </label>
+
+      <div class="flex items-center justify-between py-1.5 border-t border-white/5">
+        <div><p class="text-sm">Yedek hatırlatıcısı</p><p class="text-[10px] text-gray-600">7 günde bir uyar</p></div>
+        <button data-set="backup" class="setbtn w-12 h-6 rounded-full relative transition"><span class="dot absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all"></span></button>
+      </div>
+    </div>
+
+    <!-- Kart limitleri -->
+    <div class="card p-4 space-y-3">
+      <p class="text-xs uppercase tracking-wider text-gray-500 font-bold">Kart Seçenekleri</p>
+      <select id="optCard" class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-gold-400/50"></select>
+      <div id="optForm" class="space-y-3 hidden">
+        <label class="block"><span class="text-[10px] text-gray-500 uppercase font-bold">Aylık harcama limiti (0 = sınırsız)</span>
+          <input id="optLimit" type="number" min="0" class="w-full mt-1 bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm font-mono outline-none focus:border-gold-400/50"></label>
+        <div class="flex items-center justify-between py-1.5">
+          <div><p class="text-sm">❄️ Kartı dondur</p><p class="text-[10px] text-gray-600">Geçici olarak işleme kapat</p></div>
+          <button id="optFreeze" class="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-[11px] font-bold text-gray-300">DONDUR</button>
+        </div>
+        <div class="flex items-center justify-between py-1.5 border-t border-white/5">
+          <div><p class="text-sm">👨‍👩‍👧 Aile kartı</p><p class="text-[10px] text-gray-600">Ortak kullanım işareti</p></div>
+          <button id="optFamily" class="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-[11px] font-bold text-gray-300">DEĞİŞTİR</button>
+        </div>
+        <button id="optSave" class="w-full py-2.5 rounded-xl bg-gold-400 text-ink-900 font-bold text-sm">KAYDET</button>
+      </div>
+    </div>
+
+    <!-- Rozetler -->
+    <div class="card p-4">
+      <p class="text-xs uppercase tracking-wider text-gray-500 font-bold mb-3">Başarımlar</p>
+      <div id="badgeBox" class="grid grid-cols-2 gap-2"></div>
+    </div>
+
+  </div>
+</section>
+</main>
+
+<!-- ══════════════════════════ ALT MENÜ ══════════════════════════ -->
+
+
+
+<nav class="fixed bottom-0 inset-x-0 z-30 glass border-t border-white/5 safe-b">
+  <div class="mx-auto max-w-2xl grid grid-cols-4">
+    <button data-tab="pos" class="tabbtn py-3 flex flex-col items-center gap-1 text-gold-400">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+      <span class="text-[10px] font-bold">POS</span>
+    </button>
+    <button data-tab="admin" class="tabbtn py-3 flex flex-col items-center gap-1 text-gray-500">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <span class="text-[10px] font-bold">KARTLAR</span>
+    </button>
+    <button data-tab="log" class="tabbtn py-3 flex flex-col items-center gap-1 text-gray-500">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+      <span class="text-[10px] font-bold">GEÇMİŞ</span>
+    </button>
+    <button data-tab="panel" class="tabbtn py-3 flex flex-col items-center gap-1 text-gray-500">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6 1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.14.5.5.9 1 1.09H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span class="text-[10px] font-bold">PANEL</span>
+    </button>
+  </div>
+</nav>
+
+<!-- ══════════════════════════ NFC OKUTMA EKRANI ══════════════════════════ -->
+<div id="scanOverlay" class="hidden fixed inset-0 z-50 bg-ink-900/95 backdrop-blur-md flex flex-col items-center justify-center px-6">
+  <div class="relative w-56 h-56 grid place-items-center mb-8">
+    <span class="wave absolute w-40 h-40 rounded-full border-2 border-gold-500/50"></span>
+    <span class="wave absolute w-40 h-40 rounded-full border-2 border-gold-500/50"></span>
+    <span class="wave absolute w-40 h-40 rounded-full border-2 border-gold-500/50"></span>
+    <div class="floaty relative w-28 h-28 rounded-3xl bg-gradient-to-br from-gold-400 to-gold-600 grid place-items-center shadow-2xl shadow-amber-900/50">
+      <svg class="w-14 h-14 text-ink-900" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 8.5a8 8 0 0 1 0 7M10 5.5a13 13 0 0 1 0 13M14 3a17 17 0 0 1 0 18M18 6a11 11 0 0 1 0 12"/></svg>
+    </div>
+  </div>
+  <h2 class="text-xl font-black text-center">Kartınızı Telefona Yaklaştırın<span class="blink">…</span></h2>
+  <p id="scanSub" class="text-sm text-gray-400 mt-2 text-center"></p>
+  <p class="text-[11px] text-gray-600 mt-5 text-center max-w-xs leading-relaxed">NTAG213 etiketini telefonun arka üst kısmına (NFC anteni) temas ettirin.</p>
+
+  <div class="mt-8 w-full max-w-xs space-y-2.5">
+    <button id="btnManual" class="w-full py-3 rounded-xl bg-ink-600 border border-white/8 text-sm font-semibold text-gray-300">Manuel Kod Gir (NFC'siz Test)</button>
+    <button id="btnScanCancel" class="w-full py-3 rounded-xl bg-red-500/10 border border-red-500/25 text-sm font-bold text-red-400">İPTAL</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════ SONUÇ EKRANI ══════════════════════════ -->
+<div id="resultOverlay" class="hidden fixed inset-0 z-[60] flex flex-col items-center justify-center px-6 text-center">
+  <div id="resultBox" class="pop w-full max-w-sm rounded-3xl border p-8 flex flex-col items-center">
+    <div id="resultIcon" class="mb-5"></div>
+    <h2 id="resultTitle" class="text-2xl font-black leading-tight"></h2>
+    <p id="resultSub" class="text-sm mt-2 opacity-80"></p>
+    <div id="resultDetail" class="mt-5 w-full rounded-2xl bg-black/25 p-4 space-y-1.5 text-left hidden"></div>
+    <button id="resultClose" class="mt-6 w-full py-3 rounded-xl bg-white/10 font-bold text-sm">TAMAM</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════ MODAL: KART TANIMLA ══════════════════════════ -->
+
+<!-- Borç Ödeme -->
+<div id="modalDebt" class="hidden fixed inset-0 z-[55] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6">
+  <div class="sheet w-full sm:max-w-sm bg-ink-700 border border-white/8 rounded-t-3xl sm:rounded-3xl p-5 safe-b">
+    <h3 class="font-black text-lg mb-1">Kredi Kartı Borç Ödeme</h3>
+    <p id="debtInfo" class="text-xs text-gray-500 mb-4">—</p>
+    <label class="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">Kredi Kartı</label>
+    <select id="debtCard" class="w-full bg-ink-800 border border-white/5 rounded-xl px-3 py-3 mb-3 text-sm outline-none focus:border-gold-500/50"></select>
+    <label class="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">Ödenecek Tutar</label>
+    <input id="debtAmt" type="number" min="1" class="w-full bg-ink-800 border border-white/5 rounded-xl px-3 py-3 mb-3 text-sm font-mono outline-none focus:border-gold-500/50">
+    <div class="grid grid-cols-2 gap-2 mb-3">
+      <button id="debtMin" class="py-2 rounded-xl bg-white/5 border border-white/10 text-[11px] font-bold text-gray-300">ASGARİ</button>
+      <button id="debtAll" class="py-2 rounded-xl bg-white/5 border border-white/10 text-[11px] font-bold text-gray-300">TAMAMI</button>
+    </div>
+    <label class="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">Ödeme Kaynağı</label>
+    <select id="debtSrc" class="w-full bg-ink-800 border border-white/5 rounded-xl px-3 py-3 mb-5 text-sm outline-none focus:border-gold-500/50"></select>
+    <div class="flex gap-2.5">
+      <button data-close="modalDebt" class="flex-1 py-3 rounded-xl bg-ink-500 font-bold text-sm text-gray-300">Vazgeç</button>
+      <button id="debtPay" class="flex-[2] py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-ink-900 font-black text-sm">ÖDEMEYİ YAP</button>
+    </div>
+  </div>
+</div>
+
+<!-- Transfer -->
+<div id="modalTransfer" class="hidden fixed inset-0 z-[55] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6">
+  <div class="sheet w-full sm:max-w-sm bg-ink-700 border border-white/8 rounded-t-3xl sm:rounded-3xl p-5 safe-b">
+    <h3 class="font-black text-lg mb-4">Kartlar Arası Transfer</h3>
+    <label class="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">Gönderen</label>
+    <select id="trFrom" class="w-full bg-ink-800 border border-white/5 rounded-xl px-3 py-3 mb-3 text-sm outline-none focus:border-gold-500/50"></select>
+    <label class="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">Alıcı</label>
+    <select id="trTo" class="w-full bg-ink-800 border border-white/5 rounded-xl px-3 py-3 mb-3 text-sm outline-none focus:border-gold-500/50"></select>
+    <label class="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">Tutar</label>
+    <input id="trAmt" type="number" min="1" class="w-full bg-ink-800 border border-white/5 rounded-xl px-3 py-3 mb-5 text-sm font-mono outline-none focus:border-gold-500/50">
+    <div class="flex gap-2.5">
+      <button data-close="modalTransfer" class="flex-1 py-3 rounded-xl bg-ink-500 font-bold text-sm text-gray-300">Vazgeç</button>
+      <button id="trSend" class="flex-[2] py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-ink-900 font-black text-sm">GÖNDER</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- QR Göster -->
+<div id="modalQR" class="hidden fixed inset-0 z-[75] bg-black/85 backdrop-blur-sm flex items-center justify-center p-6">
+  <div class="w-full max-w-xs bg-white rounded-3xl p-6 text-center">
+    <p id="qrTitle" class="font-black text-ink-900 text-lg">ÖDEME KODU</p>
+    <p id="qrAmount" class="font-mono font-black text-2xl text-ink-900 mt-1">—</p>
+    <div id="qrBox" class="grid place-items-center my-5 min-h-[220px]"></div>
+    <p id="qrHint" class="text-[11px] text-gray-500 mb-4">Kartın arkasına yapıştırılacak kod</p>
+    <div class="grid grid-cols-2 gap-2 mb-2">
+      <button id="qrPrint" class="py-3 rounded-xl bg-ink-900 text-white font-bold text-xs">🖨️ YAZDIR</button>
+      <button id="qrDownload" class="py-3 rounded-xl bg-gray-200 text-ink-900 font-bold text-xs">⬇️ PNG İNDİR</button>
+    </div>
+    <button data-close="modalQR" class="w-full py-2.5 rounded-xl bg-gray-100 text-gray-600 font-bold text-xs">KAPAT</button>
+  </div>
+</div>
+
+<!-- QR Tara -->
+<div id="modalScan" class="hidden fixed inset-0 z-[75] bg-ink-900 flex flex-col items-center justify-center p-6">
+  <p class="font-black text-lg mb-1">QR KODU OKUT</p>
+  <p class="text-xs text-gray-500 mb-5">Kamerayı koda doğrult</p>
+  <div class="relative w-full max-w-xs aspect-square rounded-3xl overflow-hidden bg-black border-2 border-gold-400/40">
+    <video id="scanVideo" class="w-full h-full object-cover" playsinline muted></video>
+    <div class="absolute inset-6 border-2 border-gold-400/70 rounded-2xl pointer-events-none"></div>
+  </div>
+  <p id="scanMsg" class="text-xs text-gray-400 mt-4 h-4"></p>
+  <div class="w-full max-w-xs mt-4 space-y-2">
+    <input id="scanManual" placeholder="Kod okunmuyorsa elle gir" class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-center outline-none focus:border-gold-400/50">
+    <button id="scanManualGo" class="w-full py-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-300 font-bold text-sm">KODU KULLAN</button>
+    <button id="scanCancel" class="w-full py-3 rounded-xl bg-red-500/10 border border-red-500/25 text-red-400 font-bold text-sm">İPTAL</button>
+  </div>
+</div>
+
+<div id="modalEnroll" class="hidden fixed inset-0 z-[55] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6">
+  <div class="sheet w-full sm:max-w-sm bg-ink-700 border border-white/8 rounded-t-3xl sm:rounded-3xl p-5 safe-b">
+    <h3 class="font-black text-lg mb-1">Yeni Kart Tanımla</h3>
+    <p class="text-xs text-gray-500 mb-4">Okutulan etiket UID'si veritabanına eşleştirilecek.</p>
+
+    <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Kart ID (UID)</label>
+    <div id="enrollUid" class="font-mono text-[13px] bg-ink-800 border border-white/5 rounded-xl px-3 py-3 mb-4 text-gold-400 break-all"></div>
+
+    <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Kart Sahibi</label>
+    <input id="enrollOwner" type="text" placeholder="Örn: Yağız" autocomplete="off"
+           class="w-full bg-ink-800 border border-white/5 rounded-xl px-3 py-3 mb-4 text-sm outline-none focus:border-gold-500/50 placeholder:text-gray-600">
+
+    <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Kart Tipi</label>
+    <div class="grid grid-cols-2 gap-2 mb-4">
+      <button type="button" data-ctype="debit" class="ctypebtn py-3 rounded-xl text-sm font-bold border">🏧 Banka Kartı</button>
+      <button type="button" data-ctype="credit" class="ctypebtn py-3 rounded-xl text-sm font-bold border">💳 Kredi Kartı</button>
+    </div>
+
+    <div id="fieldDebit">
+      <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Başlangıç Bakiyesi</label>
+      <input id="enrollBalance" type="number" inputmode="numeric" value="5000" min="0"
+             class="w-full bg-ink-800 border border-white/5 rounded-xl px-3 py-3 mb-5 text-sm font-mono outline-none focus:border-gold-500/50">
+    </div>
+
+    <label class="flex items-center gap-2.5 mb-4 cursor-pointer">
+      <input id="enrollFamily" type="checkbox" class="w-4 h-4 accent-amber-400">
+      <span class="text-sm text-gray-300">👨‍👩‍👧 Aile kartı <span class="text-gray-600 text-xs">(ortak kullanım)</span></span>
+    </label>
+
+    <div id="fieldCredit" class="hidden">
+      <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Kart Limiti</label>
+      <input id="enrollLimit" type="number" inputmode="numeric" value="50000" min="0"
+             class="w-full bg-ink-800 border border-white/5 rounded-xl px-3 py-3 mb-3 text-sm font-mono outline-none focus:border-gold-500/50">
+      <div class="grid grid-cols-2 gap-2 mb-5">
+        <label class="block"><span class="text-[10px] text-gray-500 uppercase font-bold">Ekstre (gün)</span>
+          <input id="enrollStmt" type="number" value="30" min="1" class="w-full mt-1 bg-ink-800 border border-white/5 rounded-xl px-3 py-2.5 text-sm font-mono outline-none focus:border-gold-500/50"></label>
+        <label class="block"><span class="text-[10px] text-gray-500 uppercase font-bold">Gecikme faizi %</span>
+          <input id="enrollLate" type="number" value="5" min="0" step="0.5" class="w-full mt-1 bg-ink-800 border border-white/5 rounded-xl px-3 py-2.5 text-sm font-mono outline-none focus:border-gold-500/50"></label>
+      </div>
+    </div>
+
+    <div class="flex gap-2.5">
+      <button data-close="modalEnroll" class="flex-1 py-3 rounded-xl bg-ink-500 font-bold text-sm text-gray-300">Vazgeç</button>
+      <button id="enrollSave" class="flex-[2] py-3 rounded-xl bg-gradient-to-r from-gold-500 to-gold-600 text-ink-900 font-black text-sm">SİSTEME KAYDET</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════ MODAL: BAKİYE ══════════════════════════ -->
+<div id="modalTopup" class="hidden fixed inset-0 z-[55] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6">
+  <div class="sheet w-full sm:max-w-sm bg-ink-700 border border-white/8 rounded-t-3xl sm:rounded-3xl p-5 safe-b">
+    <h3 class="font-black text-lg mb-1">Bakiye Yükle / Düzenle</h3>
+    <p id="topupWho" class="text-xs text-gray-500 mb-4"></p>
+
+    <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Tutar (<span class="curlbl">AL</span>)</label>
+    <input id="topupAmount" type="number" inputmode="numeric" value="0" min="0"
+           class="w-full bg-ink-800 border border-white/5 rounded-xl px-3 py-3.5 mb-3 text-lg font-mono font-bold outline-none focus:border-emerald-500/50">
+
+    <div class="grid grid-cols-4 gap-2 mb-5">
+      <button data-tq="100"  class="key py-2.5 rounded-xl bg-ink-500 text-xs font-bold">100</button>
+      <button data-tq="500"  class="key py-2.5 rounded-xl bg-ink-500 text-xs font-bold">500</button>
+      <button data-tq="1000" class="key py-2.5 rounded-xl bg-ink-500 text-xs font-bold">1000</button>
+      <button data-tq="5000" class="key py-2.5 rounded-xl bg-ink-500 text-xs font-bold">5000</button>
+    </div>
+
+    <div class="space-y-2.5">
+      <button id="topupAdd" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-ink-900 font-black text-sm">BAKİYEYE EKLE (+)</button>
+      <button id="topupSet" class="w-full py-3 rounded-xl bg-ink-500 border border-white/8 font-bold text-sm text-gray-300">BAKİYEYİ BU DEĞERE SABİTLE (=)</button>
+      <button data-close="modalTopup" class="w-full py-2.5 text-xs font-bold text-gray-500">Vazgeç</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════ MODAL: GENEL GİRİŞ ══════════════════════════ -->
+<div id="modalPrompt" class="hidden fixed inset-0 z-[58] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6">
+  <div class="sheet w-full sm:max-w-sm bg-ink-700 border border-white/8 rounded-t-3xl sm:rounded-3xl p-5 safe-b">
+    <h3 id="promptTitle" class="font-black text-lg mb-1"></h3>
+    <p id="promptDesc" class="text-xs text-gray-500 mb-4"></p>
+    <input id="promptInput" type="text" autocomplete="off"
+           class="w-full bg-ink-800 border border-white/5 rounded-xl px-3 py-3 mb-5 text-sm outline-none focus:border-gold-500/50 placeholder:text-gray-600">
+    <div class="flex gap-2.5">
+      <button id="promptCancel" class="flex-1 py-3 rounded-xl bg-ink-500 font-bold text-sm text-gray-300">Vazgeç</button>
+      <button id="promptOk" class="flex-[2] py-3 rounded-xl bg-gold-500 text-ink-900 font-black text-sm">TAMAM</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════ MODAL: ONAY ══════════════════════════ -->
+<div id="modalConfirm" class="hidden fixed inset-0 z-[59] bg-black/75 backdrop-blur-sm flex items-center justify-center p-6">
+  <div class="sheet w-full max-w-xs bg-ink-700 border border-white/8 rounded-3xl p-5 text-center">
+    <h3 id="confirmTitle" class="font-black text-lg mb-1.5"></h3>
+    <p id="confirmDesc" class="text-xs text-gray-400 mb-5 leading-relaxed"></p>
+    <div class="flex gap-2.5">
+      <button id="confirmNo" class="flex-1 py-3 rounded-xl bg-ink-500 font-bold text-sm text-gray-300">Hayır</button>
+      <button id="confirmYes" class="flex-1 py-3 rounded-xl bg-red-500 text-white font-black text-sm">Evet</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════ TOAST ══════════════════════════ -->
+<div id="toastWrap" class="fixed top-[70px] inset-x-0 z-[70] flex flex-col items-center gap-2 px-4 pointer-events-none"></div>
+
+<input id="importFile" type="file" accept="application/json,.json" class="hidden">
+
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   ARIN LİRASI (AL) — Simüle POS & Kart Yönetim Sistemi
+   Tek dosya • Vanilla JS • WebNFC (NDEFReader) • localStorage
+   NOT: Gerçek finansal sistemlerle hiçbir bağı yoktur. Oyun/simülasyon.
+   ═══════════════════════════════════════════════════════════════ */
+'use strict';
+
+/* ───────────────── 1) VERİTABANI (localStorage) ───────────────── */
+const K_CARDS = 'al_cards_v1';
+const K_TX    = 'al_tx_v1';
+
+function dbLoad(key, fallback){
+  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
+  catch(e){ console.warn('DB okuma hatası:', e); return fallback; }
+}
+function dbSave(key, val){
+  try { localStorage.setItem(key, JSON.stringify(val)); }
+  catch(e){ toast('Depolama hatası! Hafıza dolu olabilir.', 'error'); }
+}
+
+const K_CFG   = 'al_cfg_v1';
+const K_BADGE = 'al_badge_v1';
+let CFG = Object.assign({ symbol:'AL' }, dbLoad(K_CFG, {}));
+const saveCfg = () => dbSave(K_CFG, CFG);
+
+let cards = dbLoad(K_CARDS, []);   // {card_id, owner, balance, currency, is_banned, created_at}
+let txs   = dbLoad(K_TX, []);      // {tx_id, card_id, owner, amount, currency, type, at, refunded, refunded_at}
+
+const saveCards = () => dbSave(K_CARDS, cards);
+const saveTxs   = () => dbSave(K_TX, txs);
+
+const getCard = id => cards.find(c => c.card_id === id);
+const newId   = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/* ───────────────── 2) YARDIMCILAR ───────────────── */
+const $  = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+
+const nf = new Intl.NumberFormat('tr-TR');
+const fmt   = n => nf.format(Math.round(n));
+const money = n => fmt(n) + ' ' + CFG.symbol;
+
+function dateStr(ts){
+  const d = new Date(ts);
+  return d.toLocaleDateString('tr-TR', {day:'2-digit', month:'2-digit', year:'numeric'}) +
+         ' • ' + d.toLocaleTimeString('tr-TR', {hour:'2-digit', minute:'2-digit'});
+}
+function esc(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function shortId(id){
+  const s = String(id).toUpperCase();
+  return s.length > 20 ? s.slice(0,10) + '…' + s.slice(-8) : s;
+}
+
+/* ───────────────── 3) SES (Web Audio API — harici dosya yok) ───────────────── */
+let AC = null;
+function ac(){
+  if (!AC){
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    AC = new Ctx();
+  }
+  if (AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function beep(freq, start, dur, type='square', vol=0.22, sweepTo=null){
+  const ctx = ac(); if (!ctx) return;
+  const t0 = ctx.currentTime + start;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  if (sweepTo) osc.frequency.exponentialRampToValueAtTime(sweepTo, t0 + dur);
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.linearRampToValueAtTime(vol, t0 + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(t0); osc.stop(t0 + dur + 0.03);
+}
+const S = {
+  click : () => beep(2100, 0, .022, 'square', .05),
+  scan  : () => { beep(880, 0, .07, 'sine', .13); beep(1320, .08, .10, 'sine', .13); },
+  ok    : () => { beep(1180, 0, .085, 'square', .24); beep(1720, .10, .19, 'square', .24); },
+  error : () => { beep(240, 0, .17, 'sawtooth', .18); beep(180, .21, .30, 'sawtooth', .18); },
+  ban   : () => { [0,.17,.34].forEach(t => beep(340, t, .13, 'square', .22)); beep(190, .50, .40, 'sawtooth', .20); },
+  topup : () => { beep(660, 0, .07, 'sine', .18); beep(880, .07, .07, 'sine', .18); beep(1320, .14, .18, 'sine', .18); }
+};
+function buzz(pattern){ if (navigator.vibrate) { try { navigator.vibrate(pattern); } catch(e){} } }
+
+/* ───────────────── 4) TOAST ───────────────── */
+function toast(msg, kind='info'){
+  const map = {
+    info    : 'bg-ink-600 border-white/10 text-gray-200',
+    ok      : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300',
+    warn    : 'bg-amber-500/15 border-amber-500/35 text-amber-300',
+    error   : 'bg-red-500/15 border-red-500/35 text-red-300'
+  };
+  const el = document.createElement('div');
+  el.className = `fadeUp pointer-events-auto max-w-sm w-full text-center text-[13px] font-semibold px-4 py-3 rounded-xl border backdrop-blur-md shadow-xl ${map[kind]||map.info}`;
+  el.textContent = msg;
+  $('#toastWrap').appendChild(el);
+  setTimeout(() => { el.style.transition = 'opacity .3s, transform .3s'; el.style.opacity = '0'; el.style.transform = 'translateY(-10px)'; }, 2300);
+  setTimeout(() => el.remove(), 2650);
+}
+
+/* ───────────────── 5) MODAL ALTYAPISI ───────────────── */
+const openM  = id => $('#'+id).classList.remove('hidden');
+const closeM = id => $('#'+id).classList.add('hidden');
+$$('[data-close]').forEach(b => b.addEventListener('click', () => closeM(b.dataset.close)));
+
+function askText({title, desc='', placeholder='', value='', numeric=false}){
+  return new Promise(resolve => {
+    $('#promptTitle').textContent = title;
+    $('#promptDesc').textContent  = desc;
+    const inp = $('#promptInput');
+    inp.value = value;
+    inp.placeholder = placeholder;
+    inp.type = numeric ? 'number' : 'text';
+    inp.inputMode = numeric ? 'numeric' : 'text';
+    openM('modalPrompt');
+    setTimeout(() => inp.focus(), 80);
+
+    const done = val => {
+      closeM('modalPrompt');
+      $('#promptOk').removeEventListener('click', onOk);
+      $('#promptCancel').removeEventListener('click', onNo);
+      inp.removeEventListener('keydown', onKey);
+      resolve(val);
+    };
+    const onOk  = () => done(inp.value.trim());
+    const onNo  = () => done(null);
+    const onKey = e => { if (e.key === 'Enter') onOk(); };
+    $('#promptOk').addEventListener('click', onOk);
+    $('#promptCancel').addEventListener('click', onNo);
+    inp.addEventListener('keydown', onKey);
+  });
+}
+
+function askConfirm(title, desc){
+  return new Promise(resolve => {
+    $('#confirmTitle').textContent = title;
+    $('#confirmDesc').textContent  = desc;
+    openM('modalConfirm');
+    const done = val => {
+      closeM('modalConfirm');
+      $('#confirmYes').removeEventListener('click', onY);
+      $('#confirmNo').removeEventListener('click', onN);
+      resolve(val);
+    };
+    const onY = () => done(true), onN = () => done(false);
+    $('#confirmYes').addEventListener('click', onY);
+    $('#confirmNo').addEventListener('click', onN);
+  });
+}
+
+/* ───────────────── 6) WEB NFC KATMANI ───────────────── */
+const NFC = {
+  supported : ('NDEFReader' in window),
+  secure    : window.isSecureContext,
+  ctrl      : null,
+  purpose   : null,       // 'pos' | 'enroll'
+  lastUid   : null,
+  lastTime  : 0,
+
+  async start(purpose, subtitle){
+    this.purpose = purpose;
+    $('#scanSub').textContent = subtitle || '';
+    $('#scanOverlay').classList.remove('hidden');
+    S.scan(); buzz(25);
+
+    if (!this.supported){
+      $('#scanSub').innerHTML =
+        '<span class="text-amber-400 font-semibold">Bu tarayıcı WebNFC desteklemiyor.</span><br>' +
+        '<span class="text-gray-500">Manuel kod ile devam edebilirsiniz.</span>';
+      return;
+    }
+    if (!this.secure){
+      $('#scanSub').innerHTML =
+        '<span class="text-amber-400 font-semibold">Güvenli bağlam (HTTPS) gerekli.</span><br>' +
+        '<span class="text-gray-500">Sayfayı HTTPS veya localhost üzerinden açın.</span>';
+      return;
+    }
+
+    this.stopReader();
+    try {
+      this.ctrl = new AbortController();
+      const reader = new NDEFReader();
+      reader.onreading = ev => this.onRead(ev.serialNumber);
+      reader.onreadingerror = () => toast('Etiket okunamadı, tekrar deneyin.', 'warn');
+      await reader.scan({ signal: this.ctrl.signal });
+    } catch(err){
+      console.error(err);
+      let m = 'NFC başlatılamadı: ' + (err && err.name ? err.name : 'Bilinmeyen hata');
+      if (err && err.name === 'NotAllowedError') m = 'NFC izni reddedildi. Tarayıcı izinlerini kontrol edin.';
+      if (err && err.name === 'NotSupportedError') m = 'Cihazda NFC donanımı bulunamadı veya kapalı.';
+      $('#scanSub').innerHTML = '<span class="text-red-400 font-semibold">' + esc(m) + '</span>';
+      toast(m, 'error');
+    }
+  },
+
+  onRead(serial){
+    const uid = String(serial || '').toLowerCase().trim();
+    if (!uid){ toast('Etiket UID okunamadı.', 'warn'); return; }
+    const now = Date.now();
+    if (uid === this.lastUid && now - this.lastTime < 2500) return;  // çift okuma koruması
+    this.lastUid = uid; this.lastTime = now;
+    handleTag(uid);
+  },
+
+  stopReader(){
+    if (this.ctrl){ try { this.ctrl.abort(); } catch(e){} this.ctrl = null; }
+  },
+
+  stop(){
+    this.stopReader();
+    this.purpose = null;
+    $('#scanOverlay').classList.add('hidden');
+  }
+};
+
+function initNfcBadge(){
+  const badge = $('#nfcBadge'), dot = $('#nfcDot'), txt = $('#nfcTxt');
+  if (NFC.supported && NFC.secure){
+    badge.className = badge.className.replace(/border-\S+/, '') + ' border-emerald-500/30 bg-emerald-500/10 text-emerald-400';
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+    txt.textContent = 'NFC HAZIR';
+  } else if (NFC.supported && !NFC.secure){
+    badge.className += ' border-amber-500/30 bg-amber-500/10 text-amber-400';
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+    txt.textContent = 'HTTPS GEREKLİ';
+  } else {
+    badge.className += ' border-red-500/30 bg-red-500/10 text-red-400';
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-red-400';
+    txt.textContent = 'NFC YOK';
+    setTimeout(() => toast('WebNFC desteklenmiyor — Android + Chrome gerekir. Manuel kod ile test edebilirsiniz.', 'warn'), 700);
+  }
+}
+
+/* ───────────────── 7) SONUÇ EKRANI ───────────────── */
+const ICON = {
+  ok  : `<svg class="w-20 h-20" viewBox="0 0 52 52" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+           <circle cx="26" cy="26" r="23" stroke-opacity=".3"/><path class="tick" d="M15 27l8 8 15-16"/></svg>`,
+  ban : `<svg class="w-20 h-20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+           <circle cx="12" cy="12" r="10"/><line x1="5" y1="5" x2="19" y2="19"/></svg>`,
+  err : `<svg class="w-20 h-20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+           <circle cx="12" cy="12" r="10"/><line x1="12" y1="7.5" x2="12" y2="13"/><line x1="12" y1="16.6" x2="12" y2="16.7"/></svg>`,
+  warn: `<svg class="w-20 h-20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+           <path d="M10.3 3.9 1.9 18a2 2 0 0 0 1.7 3h16.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13.5"/><line x1="12" y1="17" x2="12" y2="17.1"/></svg>`
+};
+let resultTimer = null;
+
+function showResult({kind, title, sub='', rows=null, ms=3000}){
+  const skin = {
+    ok  : ['bg-emerald-950/95 border-emerald-500/40 text-emerald-300', 'text-emerald-400'],
+    ban : ['bg-red-950/95 border-red-500/50 text-red-300',            'text-red-400'],
+    err : ['bg-red-950/95 border-red-500/40 text-red-300',            'text-red-400'],
+    warn: ['bg-amber-950/95 border-amber-500/40 text-amber-300',      'text-amber-400']
+  }[kind];
+
+  $('#resultOverlay').className = 'fixed inset-0 z-[60] flex flex-col items-center justify-center px-6 text-center bg-black/80 backdrop-blur-md';
+  const box = $('#resultBox');
+  box.className = `w-full max-w-sm rounded-3xl border p-8 flex flex-col items-center ${skin[0]} ` + (CFG.anim ? (kind === 'ok' ? 'pop' : 'pop shake') : '');
+  $('#resultIcon').className = skin[1];
+  $('#resultIcon').innerHTML = ICON[kind];
+  $('#resultTitle').textContent = title;
+  $('#resultSub').textContent   = sub;
+
+  const det = $('#resultDetail');
+  if (rows && rows.length){
+    det.classList.remove('hidden');
+    det.innerHTML = rows.map(r =>
+      `<div class="flex justify-between gap-3 text-[13px]">
+         <span class="opacity-60">${esc(r[0])}</span>
+         <span class="font-mono font-bold text-right break-all">${esc(r[1])}</span>
+       </div>`).join('');
+  } else {
+    det.classList.add('hidden'); det.innerHTML = '';
+  }
+
+  clearTimeout(resultTimer);
+  resultTimer = setTimeout(hideResult, ms);
+}
+function hideResult(){
+  clearTimeout(resultTimer);
+  $('#resultOverlay').classList.add('hidden');
+}
+$('#resultClose').addEventListener('click', hideResult);
+
+/* ───────────────── 8) POS TERMİNALİ ───────────────── */
+let digits = '';
+const amountVal = () => parseInt(digits || '0', 10);
+
+function renderAmount(){
+  $('#posAmount').textContent = fmt(amountVal());
+}
+function pressKey(k){
+  S.click(); buzz(12);
+  if (k === 'del')      digits = digits.slice(0, -1);
+  else if (k === '00')  { if (digits && digits.length <= 7) digits += '00'; }
+  else                  { if (digits.length < 9) digits = (digits + k).replace(/^0+(?=\d)/, ''); }
+  renderAmount();
+}
+$('#numpad').addEventListener('click', e => {
+  const b = e.target.closest('[data-k]'); if (b) pressKey(b.dataset.k);
+});
+$('#btnClear').addEventListener('click', () => { S.click(); buzz(18); digits = ''; renderAmount(); });
+$$('[data-quick]').forEach(b => b.addEventListener('click', () => {
+  S.click(); buzz(12);
+  digits = String(Math.min(999999999, amountVal() + parseInt(b.dataset.quick, 10)));
+  renderAmount();
+}));
+
+$('#btnPay').addEventListener('click', () => {
+  const amt = amountVal();
+  if (amt <= 0){ S.error(); buzz([60,50,60]); toast('Önce bir tutar girin.', 'warn'); return; }
+  if (!cards.length){ S.error(); toast('Sistemde kayıtlı kart yok. Önce Admin panelinden kart tanımlayın.', 'warn'); return; }
+  NFC.start('pos', money(amt) + ' tahsil edilecek');
+});
+
+/* ───────────────── 9) ETİKET OKUNDUĞUNDA ───────────────── */
+function handleTag(uid){
+  const purpose = NFC.purpose;
+  NFC.stop();
+
+  if (purpose === 'enroll'){
+    if (getCard(uid)){
+      const c = getCard(uid);
+      S.error(); buzz([80,60,80]);
+      showResult({kind:'warn', title:'KART ZATEN KAYITLI', sub:'Bu etiket sistemde mevcut.',
+        rows:[['Sahibi', c.owner], ['Bakiye', money(c.balance)], ['Kart ID', shortId(c.card_id)]], ms:3400});
+      return;
+    }
+    $('#enrollUid').textContent = uid.toUpperCase();
+    $('#enrollOwner').value = '';
+    $('#enrollBalance').value = 5000;
+    openM('modalEnroll');
+    setTimeout(() => $('#enrollOwner').focus(), 100);
+    return;
+  }
+
+  if (purpose === 'pos'){
+    processPayment(uid, amountVal());
+  }
+}
+
+/* ───────────────── 10) ÖDEME İŞLEMİ ───────────────── */
+async function processPayment(uid, amount, srcNote){
+  const card = getCard(uid);
+
+  // 1) Kayıtsız kart
+  if (!card){
+    S.error(); buzz([120,70,120]);
+    showResult({
+      kind:'err', title:'GEÇERSİZ KART!',
+      sub:'Lütfen önce Admin panelinden kartı tanımlayın.',
+      rows:[['Okunan UID', uid.toUpperCase()]], ms:4200
+    });
+    return;
+  }
+
+  // 2) Banlı kart
+  if (card.is_banned){
+    S.ban(); buzz([220,90,220,90,220]);
+    showResult({
+      kind:'ban', title:'KART ENGELLENDİ!',
+      sub:'Bu kart ile ödeme yapılamaz.',
+      rows:[['Kart Sahibi', card.owner], ['Durum', 'BANLI 🚫'], ['Kart ID', shortId(card.card_id)]], ms:4600
+    });
+    return;
+  }
+
+  // 2b) Dondurulmuş kart
+  if (card.frozen){
+    S.error(); buzz([200,80,200]);
+    showResult({ kind:'ban', title:'KART DONDURULMUŞ!', sub:'Bu kart geçici olarak işleme kapalı.',
+      rows:[['Kart Sahibi', card.owner], ['Durum', 'DONDURULDU ❄️']], ms:4200 });
+    return;
+  }
+
+  // 2c) Aylık harcama limiti
+  if (card.monthLimit > 0){
+    const spent = monthSpent(card.card_id);
+    if (spent + amount > card.monthLimit){
+      S.error(); buzz([160,80,160]);
+      showResult({ kind:'warn', title:'AYLIK LİMİT AŞILDI!', sub:'Bu ay için tanımlı sınır dolu.',
+        rows:[['Kart Sahibi', card.owner], ['Aylık Limit', money(card.monthLimit)],
+              ['Bu Ay Harcanan', money(spent)], ['Kalan', money(Math.max(0, card.monthLimit - spent))]], ms:4600 });
+      return;
+    }
+  }
+
+  // 2d) Büyük işlem onayı
+  if (CFG.bigask && CFG.bigLimit > 0 && amount >= CFG.bigLimit){
+    const ok = await askConfirm('Büyük İşlem Onayı',
+      money(amount) + ' tutarında bir işlem yapılmak üzere. Devam edilsin mi?');
+    if (!ok) return;
+  }
+
+  const isCredit = card.ctype === 'credit';
+  const avail    = isCredit ? (card.limit || 0) - (card.debt || 0) : card.balance;
+
+  // 3) Limit / bakiye yetersiz  →  RED EKRANI
+  if (avail < amount){
+    S.error(); buzz([160,80,160,80,200]);
+    showResult({
+      kind:'err',
+      title: isCredit ? 'İŞLEM REDDEDİLDİ!' : 'YETERSİZ BAKİYE!',
+      sub: isCredit ? 'Kart limiti yetersiz' : 'Mevcut Bakiye: ' + money(card.balance),
+      rows:[['Kart Sahibi', card.owner],
+            [isCredit ? 'Kullanılabilir Limit' : 'Mevcut Bakiye', money(Math.max(0, avail))],
+            ['İstenen', money(amount)],
+            ['Eksik', money(amount - avail)]], ms:4600
+    });
+    return;
+  }
+
+  // 4) BAŞARILI
+  const inst = isCredit ? posInst : 1;
+  if (isCredit){
+    if (inst > 1){
+      const per = Math.round(amount / inst);
+      card.installments = card.installments || [];
+      card.installments.push({ id:newId(), desc:posCat, per:per, left:inst, total:amount, at:Date.now() });
+      card.debt = (card.debt || 0) + per;           // ilk taksit hemen borca yazılır
+      card.installments[card.installments.length-1].left = inst - 1;
+    } else {
+      card.debt = (card.debt || 0) + amount;
+    }
+  } else {
+    card.balance -= amount;
+  }
+  const pts = Math.floor(amount * 0.01);
+  card.points = (card.points || 0) + pts;
+  saveCards();
+
+  txs.unshift({
+    tx_id: newId(), card_id: card.card_id, owner: card.owner,
+    amount: amount, currency: CFG.symbol, type: 'payment',
+    at: Date.now(), refunded: false, refunded_at: null,
+    cat: posCat, inst: inst, ctype: card.ctype || 'debit',
+    note: srcNote || (inst > 1 ? inst + ' taksit' : 'Satış')
+  });
+  saveTxs();
+
+  S.ok(); buzz([35,45,70]);
+  showResult({
+    kind:'ok', title:'İŞLEM BAŞARILI!',
+    sub: isCredit ? 'Güncel Borç: ' + money(card.debt) : 'Kalan Bakiye: ' + money(card.balance),
+    rows:[['Kart Sahibi', card.owner],
+          ['Tutar', money(amount)],
+          ['Kategori', posCat],
+          (inst > 1 ? ['Taksit', inst + ' x ' + money(Math.round(amount/inst))] : null),
+          (isCredit ? ['Kalan Limit', money((card.limit||0) - card.debt)] : ['Kalan Bakiye', money(card.balance)]),
+          ['Kazanılan Puan', '+' + fmt(pts) + ' ⭐']].filter(Boolean),
+    ms:4200
+  });
+
+  digits = '';
+  renderAmount();
+  renderAll();
+}
+
+/* ───────────────── 11) KART TANIMLAMA ───────────────── */
+$('#btnNewCard').addEventListener('click', () => NFC.start('enroll', 'Tanımlanacak kartı okutun'));
+
+$('#enrollSave').addEventListener('click', () => {
+  const uid   = $('#enrollUid').textContent.trim().toLowerCase();
+  const owner = $('#enrollOwner').value.trim();
+  const bal   = parseInt($('#enrollBalance').value, 10);
+
+  if (!owner){ toast('Kart sahibinin adını girin.', 'warn'); return; }
+  if (!Number.isFinite(bal) || bal < 0){ toast('Geçerli bir başlangıç bakiyesi girin.', 'warn'); return; }
+  if (getCard(uid)){ toast('Bu kart zaten kayıtlı.', 'error'); return; }
+
+  const now = Date.now();
+  const c = {
+    card_id: uid, owner: owner, balance: 0,
+    currency: CFG.symbol, is_banned: false, created_at: now,
+    ctype: enrollType, points: 0, family: $('#enrollFamily').checked, frozen:false, monthLimit:0
+  };
+  if (enrollType === 'credit'){
+    c.limit = Math.max(0, Number($('#enrollLimit').value) || 0);
+    c.debt = 0; c.installments = [];
+    c.stmtDays = Math.max(1, Number($('#enrollStmt').value) || 30);
+    c.lateRate = Math.max(0, Number($('#enrollLate').value) || 0);
+    c.stmtLast = now; c.stmtAmount = 0; c.minPay = 0; c.dueAt = 0; c.stmtPaid = 0;
+  } else {
+    c.balance = bal;
+  }
+  cards.push(c);
+  saveCards();
+
+  txs.unshift({
+    tx_id: newId(), card_id: uid, owner: owner, amount: bal, currency:CFG.symbol,
+    type: 'topup', at: Date.now(), refunded: false, refunded_at: null, note: 'Kart tanımlama'
+  });
+  saveTxs();
+
+  closeM('modalEnroll');
+  S.topup(); buzz([30,40,30,40,60]);
+  toast(owner + ' kartı sisteme kaydedildi.', 'ok');
+  setTimeout(() => showCardQR(c), 700);
+  renderAll();
+});
+
+/* ───────────────── 12) KART LİSTESİ ───────────────── */
+let cardFilter = '';
+$('#cardSearch').addEventListener('input', e => { cardFilter = e.target.value.toLowerCase().trim(); renderCards(); });
+
+function renderCards(){
+  const box = $('#cardList');
+  const list = cards
+    .filter(c => !cardFilter || c.owner.toLowerCase().includes(cardFilter) || c.card_id.toLowerCase().includes(cardFilter))
+    .slice().sort((a,b) => a.owner.localeCompare(b.owner, 'tr'));
+
+  if (!list.length){
+    box.innerHTML = `<div class="text-center py-14 text-gray-600">
+        <svg class="w-14 h-14 mx-auto mb-3 opacity-25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="5" width="20" height="14" rx="2.5"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+        <p class="text-sm font-semibold">${cardFilter ? 'Eşleşen kart bulunamadı.' : 'Henüz kart tanımlanmadı.'}</p>
+        ${cardFilter ? '' : '<p class="text-xs mt-1">Yukarıdaki butondan ilk kartı ekleyin.</p>'}
+      </div>`;
+    return;
+  }
+
+  box.innerHTML = list.map(c => `
+    <div class="rounded-2xl border ${c.is_banned ? 'border-red-500/30 bg-red-950/25' : 'border-white/6 bg-ink-600/70'} p-4">
+      <div class="flex items-start gap-3">
+        <div class="w-11 h-11 rounded-xl grid place-items-center font-black text-base shrink-0 ${c.is_banned ? 'bg-red-500/20 text-red-400' : 'bg-gradient-to-br from-gold-400 to-gold-600 text-ink-900'}">
+          ${esc(c.owner.charAt(0).toUpperCase())}
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <p class="font-bold text-[15px] truncate">${esc(c.owner)}</p>
+            ${c.is_banned
+              ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 border border-red-500/30">BANLI</span>'
+              : '<span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">AKTİF</span>'}
+            ${isCredit(c)
+              ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-500/30">💳 KREDİ</span>'
+              : '<span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/25">🏧 BANKA</span>'}
+          </div>
+          <p class="font-mono text-[10px] text-gray-500 break-all mt-0.5">${esc(shortId(c.card_id))}</p>
+          <p class="text-[10px] text-gray-600 mt-0.5">Kayıt: ${dateStr(c.created_at)}${(c.points||0) ? ' • ⭐ ' + fmt(c.points) + ' puan' : ''}</p>
+          ${isCredit(c) ? `<p class="text-[10px] mt-1"><span class="text-gray-500">Limit</span> <span class="font-mono text-gray-300">${money(c.limit||0)}</span> <span class="text-gray-600">•</span> <span class="text-gray-500">Kullanılabilir</span> <span class="font-mono text-emerald-400">${money(availOf(c))}</span>${(c.installments||[]).length ? ' <span class="text-gray-600">•</span> <span class="text-violet-300">' + c.installments.length + ' taksitli</span>' : ''}</p>` : ''}
+        </div>
+        <div class="text-right shrink-0">
+          <p class="font-mono font-black text-lg ${c.is_banned ? 'text-red-400' : (isCredit(c) ? ((c.debt||0) > 0 ? 'text-red-400' : 'text-emerald-400') : 'text-gold-400')} leading-none">${isCredit(c) ? fmt(c.debt||0) : fmt(c.balance)}</p>
+          <p class="text-[10px] text-gray-500 font-semibold">${isCredit(c) ? 'BORÇ ' + CFG.symbol : CFG.symbol}</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 mt-3.5">
+        ${isCredit(c)
+          ? `<button data-act="stmt" data-id="${esc(c.card_id)}" class="key py-2.5 rounded-xl bg-violet-500/12 border border-violet-500/25 text-violet-300 text-[11px] font-bold">EKSTRE</button>`
+          : `<button data-act="topup" data-id="${esc(c.card_id)}" class="key py-2.5 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-400 text-[11px] font-bold">BAKİYE</button>`}
+        <button data-act="ban" data-id="${esc(c.card_id)}" class="key py-2.5 rounded-xl text-[11px] font-bold ${c.is_banned ? 'bg-emerald-500/12 border border-emerald-500/25 text-emerald-400' : 'bg-amber-500/12 border border-amber-500/25 text-amber-400'}">
+          ${c.is_banned ? 'BAN KALDIR' : 'BANLA'}
+        </button>
+        <button data-act="del" data-id="${esc(c.card_id)}" class="key py-2.5 rounded-xl bg-red-500/10 border border-red-500/25 text-red-400 text-[11px] font-bold">SİL</button>
+      </div>
+      <button data-act="qr" data-id="${esc(c.card_id)}" class="key w-full mt-2 py-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-300 text-[11px] font-bold">🎫 KART QR KODU</button>
+    </div>`).join('');
+}
+
+$('#cardList').addEventListener('click', async e => {
+  const btn = e.target.closest('[data-act]'); if (!btn) return;
+  const card = getCard(btn.dataset.id); if (!card) return;
+  const act = btn.dataset.act;
+  S.click(); buzz(15);
+
+  if (act === 'ban'){
+    card.is_banned = !card.is_banned;
+    saveCards();
+    if (card.is_banned){ S.ban(); buzz([90,60,90]); toast(card.owner + ' kartı BANLANDI.', 'error'); }
+    else { S.ok(); buzz(45); toast(card.owner + ' kartının banı kaldırıldı.', 'ok'); }
+    renderAll();
+  }
+
+  if (act === 'del'){
+    const yes = await askConfirm('Kartı Sil?', `"${card.owner}" kartı ve bakiyesi (${money(card.balance)}) kalıcı olarak silinecek. İşlem geçmişi korunur.`);
+    if (!yes) return;
+    cards = cards.filter(c => c.card_id !== card.card_id);
+    saveCards();
+    S.error(); buzz([60,40,60]);
+    toast('Kart silindi.', 'info');
+    renderAll();
+  }
+
+  if (act === 'qr'){ showCardQR(card); return; }
+  if (act === 'stmt'){ printStatement(card); return; }
+  if (act === 'topup'){
+    topupTarget = card.card_id;
+    $('#topupWho').textContent = `${card.owner} • Mevcut bakiye: ${money(card.balance)}`;
+    $('#topupAmount').value = '';
+    openM('modalTopup');
+    setTimeout(() => $('#topupAmount').focus(), 100);
+  }
+});
+
+/* ───────────────── 13) BAKİYE YÜKLEME ───────────────── */
+let topupTarget = null;
+
+$$('[data-tq]').forEach(b => b.addEventListener('click', () => {
+  S.click(); buzz(12);
+  const cur = parseInt($('#topupAmount').value || '0', 10);
+  $('#topupAmount').value = cur + parseInt(b.dataset.tq, 10);
+}));
+
+$('#topupAdd').addEventListener('click', () => {
+  const card = getCard(topupTarget); if (!card) return;
+  const amt = parseInt($('#topupAmount').value, 10);
+  if (!Number.isFinite(amt) || amt <= 0){ toast('Geçerli bir tutar girin.', 'warn'); return; }
+
+  card.balance += amt;
+  saveCards();
+  txs.unshift({
+    tx_id:newId(), card_id:card.card_id, owner:card.owner, amount:amt, currency:CFG.symbol,
+    type:'topup', at:Date.now(), refunded:false, refunded_at:null, note:'Manuel yükleme'
+  });
+  saveTxs();
+
+  closeM('modalTopup');
+  S.topup(); buzz([30,40,30,40,60]);
+  toast(`${card.owner} → +${money(amt)} yüklendi. Yeni bakiye: ${money(card.balance)}`, 'ok');
+  renderAll();
+});
+
+$('#topupSet').addEventListener('click', async () => {
+  const card = getCard(topupTarget); if (!card) return;
+  const amt = parseInt($('#topupAmount').value, 10);
+  if (!Number.isFinite(amt) || amt < 0){ toast('Geçerli bir tutar girin.', 'warn'); return; }
+
+  const yes = await askConfirm('Bakiye Sabitlensin mi?', `${card.owner} kartının bakiyesi ${money(card.balance)} → ${money(amt)} olarak değiştirilecek.`);
+  if (!yes) return;
+
+  const diff = amt - card.balance;
+  card.balance = amt;
+  saveCards();
+  txs.unshift({
+    tx_id:newId(), card_id:card.card_id, owner:card.owner, amount:Math.abs(diff), currency:CFG.symbol,
+    type:'topup', at:Date.now(), refunded:false, refunded_at:null,
+    note: diff >= 0 ? 'Bakiye düzeltme (+)' : 'Bakiye düzeltme (−)'
+  });
+  saveTxs();
+
+  closeM('modalTopup');
+  S.topup(); buzz(60);
+  toast(`${card.owner} bakiyesi ${money(amt)} olarak ayarlandı.`, 'ok');
+  renderAll();
+});
+
+/* ───────────────── 14) İŞLEM GEÇMİŞİ & İADE ───────────────── */
+let logFilter = 'all';
+
+$('#logFilters').addEventListener('click', e => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  S.click();
+  logFilter = b.dataset.f;
+  $$('#logFilters [data-f]').forEach(x => {
+    const on = x.dataset.f === logFilter;
+    x.className = 'shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold border ' +
+      (on ? 'border-gold-500/40 bg-gold-500/15 text-gold-400' : 'border-white/5 bg-ink-600 text-gray-400');
+  });
+  renderLog();
+});
+
+function renderLog(){
+  const box = $('#logList');
+  const list = txs.filter(t => {
+    if (logFrom && t.at < logFrom) return false;
+    if (logTo   && t.at > logTo)   return false;
+    if (logFilter === 'all') return true;
+    if (logFilter === 'refunded') return !!t.refunded;
+    return t.type === logFilter;
+  });
+
+  if (!list.length){
+    box.innerHTML = `<div class="text-center py-14 text-gray-600">
+        <svg class="w-14 h-14 mx-auto mb-3 opacity-25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+        <p class="text-sm font-semibold">Bu filtrede kayıt yok.</p>
+      </div>`;
+    return;
+  }
+
+  box.innerHTML = list.map(t => {
+    const isPay = t.type === 'payment';
+    const gone  = !getCard(t.card_id);
+    return `
+    <div class="rounded-2xl border ${t.refunded ? 'border-amber-500/25 bg-amber-950/15' : 'border-white/6 bg-ink-600/70'} p-4">
+      <div class="flex items-start gap-3">
+        <div class="w-9 h-9 rounded-xl grid place-items-center shrink-0 ${isPay ? 'bg-red-500/12 text-red-400' : 'bg-emerald-500/12 text-emerald-400'}">
+          <svg class="w-4.5 h-4.5" style="width:18px;height:18px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            ${isPay ? '<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 19 19 12"/>'
+                    : '<line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 5 5 12"/>'}
+          </svg>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <p class="font-bold text-sm truncate">${esc(t.owner)}</p>
+            ${t.refunded ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30">İADE EDİLDİ</span>' : ''}
+            ${gone ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-gray-500/20 text-gray-400 border border-gray-500/25">KART SİLİNMİŞ</span>' : ''}
+          </div>
+          <p class="text-[11px] text-gray-500 mt-0.5">${dateStr(t.at)}</p>
+          <p class="font-mono text-[10px] text-gray-600 break-all mt-0.5">${esc(shortId(t.card_id))}${t.note ? ' • ' + esc(t.note) : ''}</p>
+        </div>
+        <div class="text-right shrink-0">
+          <p class="font-mono font-black text-base ${isPay ? (t.refunded ? 'text-gray-500 line-through' : 'text-red-400') : 'text-emerald-400'} leading-none">
+            ${isPay ? '−' : '+'}${fmt(t.amount)}
+          </p>
+          <p class="text-[10px] text-gray-500 font-semibold curlbl">AL</p>
+        </div>
+      </div>
+      ${isPay && !t.refunded ? `
+      <button data-refund="${esc(t.tx_id)}" class="key w-full mt-3 py-2.5 rounded-xl bg-amber-500/12 border border-amber-500/25 text-amber-400 text-[11px] font-bold">
+        İADE ET (${fmt(t.amount)} ${CFG.symbol})
+      </button>` : ''}
+      <button data-receipt="${esc(t.tx_id)}" class="key w-full mt-2 py-2 rounded-xl bg-white/5 border border-white/10 text-gray-300 text-[11px] font-bold">🧾 FİŞ / PDF</button>
+      ${t.refunded ? `<p class="text-[10px] text-amber-500/70 mt-2.5 text-center">İade tarihi: ${dateStr(t.refunded_at)}</p>` : ''}
+    </div>`;
+  }).join('');
+}
+
+$('#logList').addEventListener('click', e => {
+  const r = e.target.closest('[data-receipt]');
+  if (r){ const t = txs.find(x => x.tx_id === r.dataset.receipt); if (t) printReceipt(t); }
+});
+
+$('#logList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-refund]'); if (!b) return;
+  const tx = txs.find(t => t.tx_id === b.dataset.refund); if (!tx || tx.refunded) return;
+  S.click();
+
+  const card = getCard(tx.card_id);
+  if (!card){ S.error(); toast('Bu karta ait kayıt bulunamadı (kart silinmiş).', 'error'); return; }
+
+  const yes = await askConfirm('İade Onayı', `${money(tx.amount)} tutarı "${card.owner}" kartına geri yüklenecek. Onaylıyor musunuz?`);
+  if (!yes) return;
+
+  card.balance += tx.amount;
+  tx.refunded = true;
+  tx.refunded_at = Date.now();
+  saveCards(); saveTxs();
+
+  S.topup(); buzz([40,50,40,50,80]);
+  showResult({
+    kind:'ok', title:'İADE TAMAMLANDI',
+    sub:'Tutar karta geri yüklendi.',
+    rows:[['Kart Sahibi', card.owner], ['İade Edilen', money(tx.amount)], ['Yeni Bakiye', money(card.balance)]],
+    ms:3000
+  });
+  renderAll();
+});
+
+$('#btnClearLog').addEventListener('click', async () => {
+  if (!txs.length){ toast('Geçmiş zaten boş.', 'info'); return; }
+  const yes = await askConfirm('Geçmişi Temizle?', 'Tüm işlem kayıtları silinecek. Kart bakiyeleri değişmez, bu işlem geri alınamaz.');
+  if (!yes) return;
+  txs = []; saveTxs();
+  S.error(); buzz(70);
+  toast('İşlem geçmişi temizlendi.', 'info');
+  renderAll();
+});
+
+/* ───────────────── 15) MANUEL KOD (NFC'siz test) ───────────────── */
+$('#btnManual').addEventListener('click', async () => {
+  const purpose = NFC.purpose;
+  NFC.stopReader();
+  $('#scanOverlay').classList.add('hidden');
+
+  const code = await askText({
+    title: 'Manuel Kart Kodu',
+    desc: purpose === 'enroll'
+          ? 'NFC olmadan test için benzersiz bir kart kodu yazın.'
+          : 'Ödeme yapılacak kartın kodunu/UID’sini yazın.',
+    placeholder: 'orn: manuel-001'
+  });
+
+  if (!code){ NFC.purpose = null; return; }
+  NFC.purpose = purpose;
+  handleTag(code.toLowerCase().trim());
+});
+
+$('#btnScanCancel').addEventListener('click', () => { S.click(); buzz(15); NFC.stop(); });
+
+/* ───────────────── 16) YEDEKLEME (JSON dışa/içe aktar) ───────────────── */
+$('#btnBackup').addEventListener('click', async () => {
+  S.click();
+  const yes = await askConfirm('Yedekleme', 'EVET → Verileri JSON olarak indir.\nHAYIR → Yedek dosyasından geri yükle.');
+  if (yes){
+    const blob = new Blob([JSON.stringify({ v:1, exported_at:Date.now(), cards, txs }, null, 2)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'arin-lirasi-yedek-' + new Date().toISOString().slice(0,10) + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Yedek indiriliyor…', 'ok');
+  } else {
+    $('#importFile').click();
+  }
+});
+
+$('#importFile').addEventListener('change', e => {
+  const file = e.target.files && e.target.files[0]; if (!file) return;
+  const rd = new FileReader();
+  rd.onload = async () => {
+    try {
+      const data = JSON.parse(rd.result);
+      if (!Array.isArray(data.cards)) throw new Error('format');
+      const yes = await askConfirm('Geri Yükle?', `${data.cards.length} kart ve ${(data.txs||[]).length} işlem kaydı yüklenecek. Mevcut veriler silinecek.`);
+      if (!yes) return;
+      cards = data.cards; txs = Array.isArray(data.txs) ? data.txs : [];
+      saveCards(); saveTxs(); renderAll();
+      S.ok(); toast('Yedek geri yüklendi.', 'ok');
+    } catch(err){
+      S.error(); toast('Geçersiz yedek dosyası.', 'error');
+    }
+  };
+  rd.readAsText(file);
+  e.target.value = '';
+});
+
+/* ───────────────── 17) SEKMELER ───────────────── */
+function switchTab(tab){
+  S.click(); buzz(12);
+  ['pos','admin','log','panel'].forEach(t => $('#view-'+t).classList.toggle('hidden', t !== tab));
+  $$('.tabbtn').forEach(b => {
+    b.className = 'tabbtn py-3 flex flex-col items-center gap-1 ' + (b.dataset.tab === tab ? 'text-gold-400' : 'text-gray-500');
+  });
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+$$('.tabbtn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+/* ───────────────── 18) İSTATİSTİK & GENEL RENDER ───────────────── */
+function renderStats(){
+  $('#statCards').textContent = fmt(cards.length);
+  $('#statTotal').textContent = fmt(cards.reduce((s,c) => s + c.balance, 0));
+  const d0 = new Date(); d0.setHours(0,0,0,0);
+  const today = txs
+    .filter(t => t.type === 'payment' && !t.refunded && t.at >= d0.getTime())
+    .reduce((s,t) => s + t.amount, 0);
+  $('#statToday').textContent = fmt(today);
+}
+
+/* ═══════════════ 18B) OTOMASYON • PANEL • ROZET • FİŞ ═══════════════ */
+
+const DAY = 86400000;
+const ADMIN_HASH = '7e0e85070e186a647776b3700906dd9f48c7fe274780a236ab70934cbaa7f93d';
+let panelOpen = false;
+
+async function sha256(s){
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2,'0')).join('');
+}
+
+/* ── Otomasyon: açılışta geçmiş dönemleri işle ── */
+function runAutomation(){
+  const now = Date.now();
+  let count = 0, log = [];
+
+  cards.forEach(c => {
+    // --- MAAŞ ---
+    if (c.salary > 0 && c.salaryDays > 0){
+      if (!c.salaryLast) c.salaryLast = now;
+      let n = Math.floor((now - c.salaryLast) / (c.salaryDays * DAY));
+      if (n > 24) n = 24;                      // güvenlik sınırı
+      for (let i = 0; i < n; i++){
+        c.balance += c.salary;
+        txs.unshift({ tx_id:newId(), card_id:c.card_id, owner:c.owner, amount:c.salary,
+          currency:CFG.symbol, type:'topup', at:now, refunded:false, refunded_at:null, note:'Otomatik maaş' });
+        count++;
+      }
+      if (n > 0){ c.salaryLast += n * c.salaryDays * DAY; log.push(c.owner + ' +' + money(c.salary * n) + ' maaş'); }
+    }
+
+    // --- FATURA ---
+    if (c.bill > 0 && c.billDays > 0){
+      if (!c.billLast) c.billLast = now;
+      let n = Math.floor((now - c.billLast) / (c.billDays * DAY));
+      if (n > 24) n = 24;
+      let paid = 0;
+      for (let i = 0; i < n; i++){
+        if (c.balance < c.bill) break;
+        c.balance -= c.bill; paid += c.bill;
+        txs.unshift({ tx_id:newId(), card_id:c.card_id, owner:c.owner, amount:c.bill,
+          currency:CFG.symbol, type:'payment', at:now, refunded:false, refunded_at:null, note:'Otomatik fatura' });
+        count++;
+      }
+      if (n > 0){ c.billLast += n * c.billDays * DAY; if (paid) log.push(c.owner + ' -' + money(paid) + ' fatura'); }
+    }
+
+    // --- FAİZ ---
+    if (c.rate > 0 && c.rateDays > 0){
+      if (!c.rateLast) c.rateLast = now;
+      let n = Math.floor((now - c.rateLast) / (c.rateDays * DAY));
+      if (n > 24) n = 24;
+      let gain = 0;
+      for (let i = 0; i < n; i++){
+        const g = Math.round(c.balance * c.rate / 100);
+        if (g <= 0) break;
+        c.balance += g; gain += g;
+        txs.unshift({ tx_id:newId(), card_id:c.card_id, owner:c.owner, amount:g,
+          currency:CFG.symbol, type:'topup', at:now, refunded:false, refunded_at:null, note:'Faiz geliri' });
+        count++;
+      }
+      if (n > 0){ c.rateLast += n * c.rateDays * DAY; if (gain) log.push(c.owner + ' +' + money(gain) + ' faiz'); }
+    }
+  });
+
+  if (count){
+    saveCards(); saveTxs();
+    toast('Otomatik işlem: ' + log.join(' • '), 'ok');
+  }
+}
+
+/* ── Aile bütçesi ── */
+function renderBudget(){
+  const box = $('#budgetBox');
+  if (!box) return;
+  if (!cards.length){ box.innerHTML = '<p class="text-sm text-gray-600">Kayıtlı kart yok.</p>'; return; }
+  const total = cards.reduce((s,c) => s + c.balance, 0);
+  box.innerHTML = cards.map(c => {
+    const pct = total > 0 ? Math.round(c.balance / total * 100) : 0;
+    return '<div><div class="flex justify-between text-sm mb-1"><span class="' + (c.is_banned?'text-red-400 line-through':'') + '">' + esc(c.owner) + '</span>'
+      + '<span class="font-mono font-bold text-gold-400">' + money(c.balance) + '</span></div>'
+      + '<div class="h-1.5 rounded-full bg-white/5 overflow-hidden"><div class="h-full bg-gold-400/60" style="width:' + pct + '%"></div></div></div>';
+  }).join('')
+  + '<div class="pt-3 mt-2 border-t border-white/5 flex justify-between"><span class="text-sm font-bold">HANE TOPLAMI</span>'
+  + '<span class="font-mono font-bold text-emerald-400">' + money(total) + '</span></div>';
+}
+
+/* ── Rozetler ── */
+const BADGES = [
+  { id:'first',  icon:'🎉', name:'İlk İşlem',      test:() => txs.length >= 1 },
+  { id:'ten',    icon:'🔟', name:'10 İşlem',        test:() => txs.length >= 10 },
+  { id:'fifty',  icon:'🏅', name:'50 İşlem',        test:() => txs.length >= 50 },
+  { id:'cards2', icon:'👥', name:'2 Kart',          test:() => cards.length >= 2 },
+  { id:'rich',   icon:'💰', name:'100K Bakiye',     test:() => cards.some(c => c.balance >= 100000) },
+  { id:'mill',   icon:'💎', name:'Milyoner',        test:() => cards.some(c => c.balance >= 1000000) },
+  { id:'salary', icon:'🏦', name:'Otomatik Maaş',   test:() => txs.some(t => t.note === 'Otomatik maaş') },
+  { id:'inter',  icon:'📈', name:'Faiz Kazandın',   test:() => txs.some(t => t.note === 'Faiz geliri') },
+  { id:'refund', icon:'↩️', name:'İlk İade',        test:() => txs.some(t => t.refunded) },
+  { id:'ban',    icon:'🚫', name:'Kart Blokesi',    test:() => cards.some(c => c.is_banned) }
+];
+
+function renderBadges(){
+  const box = $('#badgeBox');
+  if (!box) return;
+  const earned = dbLoad(K_BADGE, []);
+  let changed = false;
+  BADGES.forEach(b => {
+    let ok = false; try { ok = b.test(); } catch(e){}
+    if (ok && !earned.includes(b.id)){ earned.push(b.id); changed = true; }
+  });
+  if (changed) dbSave(K_BADGE, earned);
+  box.innerHTML = BADGES.map(b => {
+    const on = earned.includes(b.id);
+    return '<div class="rounded-xl px-3 py-2.5 border ' + (on ? 'bg-gold-400/10 border-gold-400/30' : 'bg-white/[0.02] border-white/5 opacity-40')
+      + '"><div class="text-lg leading-none">' + b.icon + '</div>'
+      + '<div class="text-[11px] font-bold mt-1 ' + (on ? 'text-gold-400' : 'text-gray-500') + '">' + b.name + '</div></div>';
+  }).join('');
+}
+
+/* ── Fiş / PDF ── */
+function printReceipt(tx){
+  const c = getCard(tx.card_id);
+  const d = new Date(tx.at);
+  const mask = tx.card_id.length > 8 ? '**** ' + tx.card_id.slice(-6).toUpperCase() : tx.card_id.toUpperCase();
+  const w = window.open('', '_blank', 'width=380,height=640');
+  if (!w){ toast('Açılır pencere engellendi.', 'warn'); return; }
+  w.document.write(
+  '<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Fiş ' + tx.tx_id + '</title><style>'
+  + '*{box-sizing:border-box}body{font-family:ui-monospace,Menlo,Consolas,monospace;background:#fff;color:#000;padding:22px;max-width:340px;margin:auto;font-size:13px;line-height:1.55}'
+  + 'h1{font-size:17px;letter-spacing:2px;text-align:center;margin:0}'
+  + '.sub{text-align:center;font-size:10px;color:#555;margin:2px 0 14px}'
+  + 'hr{border:0;border-top:1px dashed #999;margin:12px 0}'
+  + '.r{display:flex;justify-content:space-between;gap:10px}'
+  + '.tot{font-size:19px;font-weight:bold;display:flex;justify-content:space-between;margin:8px 0}'
+  + '.ok{text-align:center;font-weight:bold;letter-spacing:1px;margin-top:6px}'
+  + '.ft{text-align:center;font-size:10px;color:#666;margin-top:16px}'
+  + '@media print{body{padding:0}.noprint{display:none}}'
+  + 'button{width:100%;padding:11px;margin-top:18px;border:0;border-radius:8px;background:#111;color:#fff;font-weight:bold;font-size:13px}'
+  + '</style></head><body>'
+  + '<h1>ARIN LİRASI</h1><div class="sub">SİMÜLE POS TERMİNALİ</div><hr>'
+  + '<div class="r"><span>Tarih</span><span>' + d.toLocaleDateString('tr-TR') + '</span></div>'
+  + '<div class="r"><span>Saat</span><span>' + d.toLocaleTimeString('tr-TR') + '</span></div>'
+  + '<div class="r"><span>Kart Sahibi</span><span>' + esc(tx.owner) + '</span></div>'
+  + '<div class="r"><span>Kart No</span><span>' + mask + '</span></div>'
+  + '<div class="r"><span>İşlem</span><span>' + (tx.type === 'payment' ? 'SATIŞ' : 'YÜKLEME') + '</span></div>'
+  + (tx.note ? '<div class="r"><span>Açıklama</span><span>' + esc(tx.note) + '</span></div>' : '')
+  + '<hr><div class="tot"><span>TUTAR</span><span>' + money(tx.amount) + '</span></div>'
+  + (c ? '<div class="r"><span>Kalan Bakiye</span><span>' + money(c.balance) + '</span></div>' : '')
+  + '<hr><div class="ok">' + (tx.refunded ? '*** İADE EDİLDİ ***' : 'İŞLEM ONAYLANDI') + '</div>'
+  + '<div class="ft">Referans: ' + tx.tx_id + '<br>Bu belge simülasyon amaçlıdır.</div>'
+  + '<button class="noprint" onclick="window.print()">YAZDIR / PDF KAYDET</button>'
+  + '</body></html>');
+  w.document.close();
+}
+
+/* ── Panel: kilit ── */
+async function tryUnlock(){
+  const v = $('#panelPass').value;
+  if (!v) return;
+  const ok = (await sha256(v)) === ADMIN_HASH;
+  if (ok){
+    panelOpen = true;
+    $('#panelLock').classList.add('hidden');
+    $('#panelBody').classList.remove('hidden');
+    $('#panelPass').value = ''; $('#panelErr').textContent = '';
+    renderPanel(); buzz([30,40,30]);
+  } else {
+    $('#panelErr').textContent = 'Şifre hatalı.';
+    $('#panelPass').value = ''; buzz([80,60,80]);
+  }
+}
+
+function lockPanel(){
+  panelOpen = false;
+  $('#panelLock').classList.remove('hidden');
+  $('#panelBody').classList.add('hidden');
+}
+
+/* ── Panel render ── */
+function renderPanel(){
+  if (!panelOpen) return;
+  renderBudget(); renderBadges();
+
+  const opts = '<option value="">— kart seç —</option>' +
+    cards.map(c => '<option value="' + c.card_id + '">' + esc(c.owner) + '</option>').join('');
+  const a = $('#autoCard'), d = $('#delCard');
+  const av = a.value, dv = d.value;
+  a.innerHTML = opts; d.innerHTML = opts;
+  a.value = av; d.value = dv;
+
+  $$('.curbtn').forEach(b => {
+    b.className = 'curbtn py-2 rounded-xl border text-sm font-bold ' +
+      (b.dataset.cur === CFG.symbol ? 'bg-gold-400 text-ink-900 border-gold-400' : 'bg-ink-800 border-white/10');
+  });
+}
+
+function fillAutoForm(){
+  const c = getCard($('#autoCard').value);
+  if (!c){ $('#autoForm').classList.add('hidden'); return; }
+  $('#autoForm').classList.remove('hidden');
+  $('#aSalary').value     = c.salary     || 0;
+  $('#aSalaryDays').value = c.salaryDays || 0;
+  $('#aBill').value       = c.bill       || 0;
+  $('#aBillDays').value   = c.billDays   || 0;
+  $('#aRate').value       = c.rate       || 0;
+  $('#aRateDays').value   = c.rateDays   || 0;
+}
+
+/* ── Panel olayları ── */
+$('#panelUnlock').addEventListener('click', tryUnlock);
+$('#panelPass').addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
+$('#panelLockBtn').addEventListener('click', lockPanel);
+$('#autoCard').addEventListener('change', fillAutoForm);
+
+$('#autoSave').addEventListener('click', () => {
+  const c = getCard($('#autoCard').value);
+  if (!c){ toast('Önce kart seç.', 'warn'); return; }
+  const num = id => Math.max(0, Number($(id).value) || 0);
+  const now = Date.now();
+  const oldS = c.salary, oldB = c.bill, oldR = c.rate;
+  c.salary = num('#aSalary');  c.salaryDays = num('#aSalaryDays');
+  c.bill   = num('#aBill');    c.billDays   = num('#aBillDays');
+  c.rate   = num('#aRate');    c.rateDays   = num('#aRateDays');
+  if (!oldS && c.salary) c.salaryLast = now;
+  if (!oldB && c.bill)   c.billLast   = now;
+  if (!oldR && c.rate)   c.rateLast   = now;
+  saveCards();
+  toast(c.owner + ' otomasyon ayarları kaydedildi.', 'ok');
+  renderAll();
+});
+
+$$('.curbtn').forEach(b => b.addEventListener('click', () => {
+  CFG.symbol = b.dataset.cur; saveCfg(); renderAll();
+  toast('Para birimi: ' + CFG.symbol, 'ok');
+}));
+
+$('#curSave').addEventListener('click', () => {
+  const v = $('#curCustom').value.trim();
+  if (!v){ toast('Bir birim adı yaz.', 'warn'); return; }
+  CFG.symbol = v; saveCfg(); $('#curCustom').value = ''; renderAll();
+  toast('Para birimi: ' + v, 'ok');
+});
+
+$('#delBtn').addEventListener('click', async () => {
+  const c = getCard($('#delCard').value);
+  if (!c){ toast('Önce kart seç.', 'warn'); return; }
+  const yes = await askConfirm('Kartı Sil?', c.owner + ' kartı ve bakiyesi (' + money(c.balance) + ') kalıcı olarak silinecek. İşlem geçmişi kalır.');
+  if (!yes) return;
+  cards = cards.filter(x => x.card_id !== c.card_id);
+  saveCards(); toast(c.owner + ' kartı silindi.', 'ok'); renderAll();
+});
+
+$('#banBtn').addEventListener('click', () => {
+  const c = getCard($('#delCard').value);
+  if (!c){ toast('Önce kart seç.', 'warn'); return; }
+  c.is_banned = !c.is_banned; saveCards();
+  toast(c.owner + (c.is_banned ? ' bloke edildi 🚫' : ' blokesi kaldırıldı ✅'), c.is_banned ? 'warn' : 'ok');
+  renderAll();
+});
+
+
+/* ═══════════════ 18C) KREDİ KARTI • TAKSİT • EKSTRE • TRANSFER ═══════════════ */
+
+const CATS = ['Market','Fatura','Teknoloji','Eğlence','Diğer'];
+let posCat = 'Diğer';
+let posInst = 1;
+let enrollType = 'debit';
+
+const isCredit = c => c && c.ctype === 'credit';
+const availOf  = c => isCredit(c) ? (c.limit || 0) - (c.debt || 0) : (c ? c.balance : 0);
+
+/* ── POS: kategori & taksit şeritleri ── */
+function renderChips(){
+  const cr = $('#catRow'), ir = $('#instRow');
+  if (!cr || !ir) return;
+  cr.innerHTML = CATS.map(c =>
+    '<button data-cat="' + c + '" class="py-2 rounded-lg text-[10px] font-bold border ' +
+    (c === posCat ? 'bg-gold-400 text-ink-900 border-gold-400' : 'bg-ink-800 border-white/10 text-gray-400') +
+    '">' + c + '</button>').join('');
+  ir.innerHTML = [1,2,3,6,9].map(n =>
+    '<button data-inst="' + n + '" class="py-2 rounded-lg text-[10px] font-bold border ' +
+    (n === posInst ? 'bg-gold-400 text-ink-900 border-gold-400' : 'bg-ink-800 border-white/10 text-gray-400') +
+    '">' + (n === 1 ? 'PEŞİN' : n + 'x') + '</button>').join('');
+}
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-cat]');
+  if (c){ posCat = c.dataset.cat; renderChips(); S.click(); buzz(10); return; }
+  const i = e.target.closest('[data-inst]');
+  if (i){ posInst = Number(i.dataset.inst); renderChips(); S.click(); buzz(10); }
+});
+
+/* ── Kart tanımlama: tip seçimi ── */
+function renderCtype(){
+  $$('.ctypebtn').forEach(b => {
+    b.className = 'ctypebtn py-3 rounded-xl text-sm font-bold border ' +
+      (b.dataset.ctype === enrollType ? 'bg-gold-400 text-ink-900 border-gold-400' : 'bg-ink-800 border-white/10 text-gray-400');
+  });
+  $('#fieldDebit').classList.toggle('hidden',  enrollType !== 'debit');
+  $('#fieldCredit').classList.toggle('hidden', enrollType !== 'credit');
+}
+$$('.ctypebtn').forEach(b => b.addEventListener('click', () => {
+  enrollType = b.dataset.ctype; renderCtype(); S.click(); buzz(12);
+}));
+
+/* ── Ekstre kesimi + gecikme faizi (otomasyona bağlı) ── */
+function runCreditCycle(){
+  const now = Date.now();
+  let changed = false, notes = [];
+
+  cards.filter(isCredit).forEach(c => {
+    if (!c.stmtDays) c.stmtDays = 30;
+    if (!c.stmtLast) c.stmtLast = now;
+
+    // 1) Gecikme faizi — son ödeme tarihi geçti ve asgari ödenmediyse
+    if (c.dueAt && now > c.dueAt && (c.stmtPaid || 0) < (c.minPay || 0) && c.debt > 0 && c.lateRate > 0){
+      const fee = Math.round(c.debt * c.lateRate / 100);
+      if (fee > 0){
+        c.debt += fee; c.dueAt = 0; changed = true;
+        notes.push(c.owner + ' +' + money(fee) + ' gecikme faizi');
+        txs.unshift({ tx_id:newId(), card_id:c.card_id, owner:c.owner, amount:fee,
+          currency:CFG.symbol, type:'payment', at:now, refunded:false, refunded_at:null,
+          cat:'Faiz', note:'Gecikme faizi (%' + c.lateRate + ')' });
+      }
+    }
+
+    // 2) Ekstre dönemi doldu mu?
+    let n = Math.floor((now - c.stmtLast) / (c.stmtDays * DAY));
+    if (n > 12) n = 12;
+    for (let i = 0; i < n; i++){
+      // taksitleri borca yaz
+      (c.installments || []).forEach(t => {
+        if (t.left > 0){ c.debt += t.per; t.left--; }
+      });
+      c.installments = (c.installments || []).filter(t => t.left > 0);
+      // ekstre kes
+      c.stmtAmount = c.debt;
+      c.minPay = Math.round(c.debt * 0.20);
+      c.stmtPaid = 0;
+      c.dueAt = now + 10 * DAY;
+      changed = true;
+    }
+    if (n > 0){
+      c.stmtLast += n * c.stmtDays * DAY;
+      if (c.stmtAmount > 0) notes.push(c.owner + ' ekstre: ' + money(c.stmtAmount));
+    }
+  });
+
+  if (changed){
+    saveCards(); saveTxs();
+    if (notes.length) toast('Kredi kartı: ' + notes.join(' • '), 'warn');
+  }
+}
+
+/* ── Ekstre görüntüle / PDF ── */
+function printStatement(c){
+  const d = new Date();
+  const due = c.dueAt ? new Date(c.dueAt) : null;
+  const w = window.open('', '_blank', 'width=400,height=680');
+  if (!w){ toast('Açılır pencere engellendi.', 'warn'); return; }
+  const instRows = (c.installments || []).map(t =>
+    '<div class="r"><span>' + esc(t.desc) + ' (' + t.left + ' taksit kaldı)</span><span>' + money(t.per) + '/ay</span></div>').join('');
+  w.document.write(
+  '<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Ekstre</title><style>'
+  + '*{box-sizing:border-box}body{font-family:ui-monospace,Menlo,Consolas,monospace;background:#fff;color:#000;padding:24px;max-width:380px;margin:auto;font-size:13px;line-height:1.6}'
+  + 'h1{font-size:17px;letter-spacing:2px;text-align:center;margin:0}'
+  + '.sub{text-align:center;font-size:10px;color:#555;margin:2px 0 16px}'
+  + 'hr{border:0;border-top:1px dashed #999;margin:12px 0}'
+  + '.r{display:flex;justify-content:space-between;gap:10px}'
+  + '.big{font-size:20px;font-weight:bold;display:flex;justify-content:space-between;margin:10px 0}'
+  + '.warn{background:#ffe9e9;border:1px solid #e00;padding:8px;text-align:center;font-weight:bold;margin-top:10px;font-size:12px}'
+  + '.ft{text-align:center;font-size:10px;color:#666;margin-top:16px}'
+  + '@media print{body{padding:0}.noprint{display:none}}'
+  + 'button{width:100%;padding:11px;margin-top:18px;border:0;border-radius:8px;background:#111;color:#fff;font-weight:bold}'
+  + '</style></head><body>'
+  + '<h1>ARIN LİRASI</h1><div class="sub">KREDİ KARTI HESAP ÖZETİ</div><hr>'
+  + '<div class="r"><span>Kart Sahibi</span><span>' + esc(c.owner) + '</span></div>'
+  + '<div class="r"><span>Kart No</span><span>**** ' + c.card_id.slice(-6).toUpperCase() + '</span></div>'
+  + '<div class="r"><span>Ekstre Tarihi</span><span>' + d.toLocaleDateString('tr-TR') + '</span></div>'
+  + '<div class="r"><span>Kart Limiti</span><span>' + money(c.limit || 0) + '</span></div>'
+  + '<div class="r"><span>Kullanılabilir</span><span>' + money(availOf(c)) + '</span></div>'
+  + '<hr><div class="big"><span>GÜNCEL BORÇ</span><span>' + money(c.debt || 0) + '</span></div>'
+  + '<div class="r"><span>Dönem Borcu</span><span>' + money(c.stmtAmount || 0) + '</span></div>'
+  + '<div class="r"><span>Asgari Ödeme</span><span>' + money(c.minPay || 0) + '</span></div>'
+  + (due ? '<div class="r"><span>Son Ödeme Tarihi</span><span>' + due.toLocaleDateString('tr-TR') + '</span></div>' : '')
+  + '<div class="r"><span>Puan Bakiyesi</span><span>' + fmt(c.points || 0) + ' puan</span></div>'
+  + (instRows ? '<hr><div style="font-weight:bold;margin-bottom:4px">TAKSİTLİ İŞLEMLER</div>' + instRows : '')
+  + (c.dueAt && Date.now() > c.dueAt && (c.stmtPaid||0) < (c.minPay||0)
+      ? '<div class="warn">GECİKMİŞ ÖDEME — %' + (c.lateRate||0) + ' faiz uygulanacak</div>' : '')
+  + '<div class="ft">Bu belge simülasyon amaçlıdır.</div>'
+  + '<button class="noprint" onclick="window.print()">YAZDIR / PDF KAYDET</button>'
+  + '</body></html>');
+  w.document.close();
+}
+
+/* ── Borç ödeme ── */
+function fillCardSelect(el, filter){
+  el.innerHTML = '<option value="">— seç —</option>' +
+    cards.filter(filter).map(c => '<option value="' + c.card_id + '">' + esc(c.owner) +
+      ' (' + (isCredit(c) ? 'borç ' + money(c.debt||0) : money(c.balance)) + ')</option>').join('');
+}
+
+$('#btnDebt').addEventListener('click', () => {
+  if (!cards.some(isCredit)){ toast('Kayıtlı kredi kartı yok.', 'warn'); return; }
+  fillCardSelect($('#debtCard'), isCredit);
+  $('#debtSrc').innerHTML = '<option value="cash">💵 Nakit (dışarıdan)</option>' +
+    cards.filter(c => !isCredit(c)).map(c => '<option value="' + c.card_id + '">🏧 ' + esc(c.owner) + ' — ' + money(c.balance) + '</option>').join('');
+  $('#debtAmt').value = ''; $('#debtInfo').textContent = 'Kart seçin';
+  openM('modalDebt');
+});
+
+$('#debtCard').addEventListener('change', () => {
+  const c = getCard($('#debtCard').value);
+  $('#debtInfo').textContent = c
+    ? 'Borç: ' + money(c.debt||0) + ' • Asgari: ' + money(c.minPay||0)
+    : 'Kart seçin';
+});
+$('#debtMin').addEventListener('click', () => {
+  const c = getCard($('#debtCard').value); if (c) $('#debtAmt').value = c.minPay || 0;
+});
+$('#debtAll').addEventListener('click', () => {
+  const c = getCard($('#debtCard').value); if (c) $('#debtAmt').value = c.debt || 0;
+});
+
+$('#debtPay').addEventListener('click', () => {
+  const c = getCard($('#debtCard').value);
+  const amt = Math.round(Number($('#debtAmt').value) || 0);
+  const srcId = $('#debtSrc').value;
+  if (!c){ toast('Kredi kartı seç.', 'warn'); return; }
+  if (amt <= 0){ toast('Geçerli tutar gir.', 'warn'); return; }
+  if (amt > (c.debt || 0)){ toast('Borçtan fazla ödeyemezsin.', 'warn'); return; }
+
+  let src = null;
+  if (srcId !== 'cash'){
+    src = getCard(srcId);
+    if (!src){ toast('Kaynak kart bulunamadı.', 'error'); return; }
+    if (src.balance < amt){ toast(src.owner + ' bakiyesi yetersiz.', 'error'); S.error(); return; }
+    src.balance -= amt;
+    txs.unshift({ tx_id:newId(), card_id:src.card_id, owner:src.owner, amount:amt,
+      currency:CFG.symbol, type:'payment', at:Date.now(), refunded:false, refunded_at:null,
+      cat:'Borç Ödeme', note:c.owner + ' kredi kartı borcu' });
+  }
+
+  c.debt -= amt;
+  c.stmtPaid = (c.stmtPaid || 0) + amt;
+  if (c.debt <= 0){ c.debt = 0; c.dueAt = 0; }
+  txs.unshift({ tx_id:newId(), card_id:c.card_id, owner:c.owner, amount:amt,
+    currency:CFG.symbol, type:'topup', at:Date.now(), refunded:false, refunded_at:null,
+    cat:'Borç Ödeme', note:'Borç ödemesi' + (src ? ' (' + src.owner + ')' : ' (nakit)') });
+
+  saveCards(); saveTxs(); closeM('modalDebt'); S.ok(); buzz([35,45,70]);
+  showResult({ kind:'ok', title:'BORÇ ÖDENDİ!', sub:'Kalan Borç: ' + money(c.debt),
+    rows:[['Kart', c.owner], ['Ödenen', money(amt)], ['Kalan Borç', money(c.debt)],
+          ['Kaynak', src ? src.owner : 'Nakit']], ms:3800 });
+  renderAll();
+});
+
+/* ── Ekstre butonu ── */
+$('#btnStmt').addEventListener('click', async () => {
+  const list = cards.filter(isCredit);
+  if (!list.length){ toast('Kayıtlı kredi kartı yok.', 'warn'); return; }
+  if (list.length === 1){ printStatement(list[0]); return; }
+  const names = list.map((c,i) => (i+1) + ') ' + c.owner).join('\n');
+  const pick = prompt('Hangi kartın ekstresi?\n' + names, '1');
+  const idx = Number(pick) - 1;
+  if (list[idx]) printStatement(list[idx]);
+});
+
+/* ── Transfer ── */
+$('#btnTransfer').addEventListener('click', () => {
+  const debits = cards.filter(c => !isCredit(c));
+  if (debits.length < 2){ toast('Transfer için en az 2 banka kartı gerekli.', 'warn'); return; }
+  fillCardSelect($('#trFrom'), c => !isCredit(c));
+  fillCardSelect($('#trTo'),   c => !isCredit(c));
+  $('#trAmt').value = '';
+  openM('modalTransfer');
+});
+
+$('#trSend').addEventListener('click', () => {
+  const a = getCard($('#trFrom').value), b = getCard($('#trTo').value);
+  const amt = Math.round(Number($('#trAmt').value) || 0);
+  if (!a || !b){ toast('Gönderen ve alıcı seç.', 'warn'); return; }
+  if (a.card_id === b.card_id){ toast('Aynı karta transfer olmaz.', 'warn'); return; }
+  if (amt <= 0){ toast('Geçerli tutar gir.', 'warn'); return; }
+  if (a.balance < amt){ toast(a.owner + ' bakiyesi yetersiz.', 'error'); S.error(); return; }
+  if (a.is_banned || b.is_banned){ toast('Bloke kartla transfer yapılamaz.', 'error'); return; }
+
+  a.balance -= amt; b.balance += amt;
+  const t = Date.now();
+  txs.unshift({ tx_id:newId(), card_id:a.card_id, owner:a.owner, amount:amt, currency:CFG.symbol,
+    type:'payment', at:t, refunded:false, refunded_at:null, cat:'Transfer', note:'→ ' + b.owner });
+  txs.unshift({ tx_id:newId(), card_id:b.card_id, owner:b.owner, amount:amt, currency:CFG.symbol,
+    type:'topup', at:t, refunded:false, refunded_at:null, cat:'Transfer', note:'← ' + a.owner });
+
+  saveCards(); saveTxs(); closeM('modalTransfer'); S.ok(); buzz([35,45,70]);
+  showResult({ kind:'ok', title:'TRANSFER TAMAM!', sub:money(amt) + ' gönderildi',
+    rows:[['Gönderen', a.owner + ' → ' + money(a.balance)], ['Alıcı', b.owner + ' → ' + money(b.balance)],
+          ['Tutar', money(amt)]], ms:3600 });
+  renderAll();
+});
+
+
+/* ═══════════════ 18D) OTURUM • TEMA • AYARLAR • QR ═══════════════ */
+
+const K_SESS = 'al_sess_v1';
+let SESS = dbLoad(K_SESS, null);   // {role:'merchant'|'customer', card_id}
+
+/* ── Ayar varsayılanları ── */
+CFG.light   = CFG.light   ?? false;
+CFG.anim    = CFG.anim    ?? false;   // varsayılan KAPALI
+CFG.sound   = CFG.sound   ?? true;
+CFG.bigask  = CFG.bigask  ?? true;
+CFG.bigLimit= CFG.bigLimit?? 50000;
+CFG.backup  = CFG.backup  ?? true;
+CFG.backupLast = CFG.backupLast || Date.now();
+
+/* ── Tema ── */
+function applyTheme(){
+  const r = document.documentElement;
+  if (CFG.light){
+    r.style.setProperty('--bg','#f4f5f7');
+    document.body.style.background = '#f4f5f7';
+    document.body.style.color = '#12141c';
+    document.body.classList.add('lightmode');
+  } else {
+    document.body.style.background = '';
+    document.body.style.color = '';
+    document.body.classList.remove('lightmode');
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', CFG.light ? '#f4f5f7' : '#0a0b10');
+}
+
+/* ── Para birimi etiketlerini tazele ── */
+function refreshCurLabels(){
+  const big = $('#curBig'); if (big) big.textContent = CFG.symbol;
+  $$('.curlbl').forEach(e => e.textContent = CFG.symbol);
+}
+
+/* ── Ayar anahtarları ── */
+function renderSettings(){
+  const map = { light:CFG.light, anim:CFG.anim, sound:CFG.sound, bigask:CFG.bigask, backup:CFG.backup };
+  $$('.setbtn').forEach(b => {
+    const on = !!map[b.dataset.set];
+    b.className = 'setbtn w-12 h-6 rounded-full relative transition ' + (on ? 'bg-emerald-500' : 'bg-white/10');
+    const d = b.querySelector('.dot');
+    if (d) d.style.left = on ? '26px' : '2px';
+  });
+  const bl = $('#setBigLimit'); if (bl && document.activeElement !== bl) bl.value = CFG.bigLimit;
+}
+
+$$('.setbtn').forEach(b => b.addEventListener('click', () => {
+  const k = b.dataset.set;
+  CFG[k] = !CFG[k]; saveCfg();
+  if (k === 'light') applyTheme();
+  renderSettings(); buzz(12);
+}));
+$('#setBigLimit').addEventListener('change', e => {
+  CFG.bigLimit = Math.max(0, Number(e.target.value) || 0); saveCfg();
+});
+
+/* ── Ses anahtarına saygı ── */
+['click','ok','error','topup','scan'].forEach(k => {
+  if (typeof S[k] === 'function'){
+    const orig = S[k].bind(S);
+    S[k] = (...a) => { if (CFG.sound) orig(...a); };
+  }
+});
+
+/* ═══════════════ GİRİŞ SİSTEMİ ═══════════════ */
+
+function showLogin(){
+  $('#loginScreen').classList.remove('hidden');
+  $('#loginPick').classList.remove('hidden');
+  $('#loginMerchantBox').classList.add('hidden');
+}
+
+function enterMerchant(){
+  SESS = { role:'merchant' }; dbSave(K_SESS, SESS);
+  $('#loginScreen').classList.add('hidden');
+  panelOpen = true;                       // satıcı zaten şifreyle girdi
+  $('#panelLock').classList.add('hidden');
+  $('#panelBody').classList.remove('hidden');
+  renderAll();
+}
+
+
+$('#loginMerchant').addEventListener('click', () => {
+  $('#loginPick').classList.add('hidden');
+  $('#loginMerchantBox').classList.remove('hidden');
+  $('#loginPass').focus();
+});
+
+
+
+$$('[data-loginback]').forEach(b => b.addEventListener('click', showLogin));
+
+async function loginPassGo(){
+  const v = $('#loginPass').value;
+  if (!v) return;
+  if ((await sha256(v)) === ADMIN_HASH){
+    $('#loginPass').value = ''; $('#loginErr').textContent = '';
+    enterMerchant(); buzz([30,40,30]);
+  } else {
+    $('#loginErr').textContent = 'Şifre hatalı.';
+    $('#loginPass').value = ''; buzz([80,60,80]);
+  }
+}
+$('#loginPassGo').addEventListener('click', loginPassGo);
+$('#loginPass').addEventListener('keydown', e => { if (e.key === 'Enter') loginPassGo(); });
+
+
+
+/* ═══════════════ QR SİSTEMİ ═══════════════ */
+
+let qrPending = null;   // {amount, inst}
+
+function makeQR(text){
+  const box = $('#qrBox');
+  box.innerHTML = '';
+  if (typeof QRCode === 'undefined'){
+    box.innerHTML = '<p class="font-mono text-ink-900 text-sm break-all px-2">' + esc(text) + '</p>';
+    return;
+  }
+  new QRCode(box, { text: text, width: 210, height: 210, correctLevel: QRCode.CorrectLevel.M });
+}
+
+
+
+/* Kamera ile tarama */
+let scanStream = null, scanLoop = null;
+
+async function startScan(onCode){
+  $('#scanMsg').textContent = '';
+  $('#scanManual').value = '';
+  openM('modalScan');
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const v = $('#scanVideo'); v.srcObject = scanStream; await v.play();
+    if ('BarcodeDetector' in window){
+      const det = new BarcodeDetector({ formats: ['qr_code'] });
+      scanLoop = setInterval(async () => {
+        try {
+          const res = await det.detect(v);
+          if (res && res.length){ const val = res[0].rawValue; stopScan(); onCode(val); }
+        } catch(e){}
+      }, 400);
+    } else {
+      $('#scanMsg').textContent = 'Otomatik okuma desteklenmiyor — kodu elle gir.';
+    }
+  } catch(e){
+    $('#scanMsg').textContent = 'Kamera açılamadı — kodu elle girebilirsin.';
+  }
+  $('#scanManualGo').onclick = () => {
+    const v = $('#scanManual').value.trim();
+    if (v){ stopScan(); onCode(v); }
+  };
+}
+
+function stopScan(){
+  clearInterval(scanLoop); scanLoop = null;
+  if (scanStream){ scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+  closeM('modalScan');
+}
+$('#scanCancel').addEventListener('click', stopScan);
+
+
+/* ═══════════════ KART SEÇENEKLERİ (Panel) ═══════════════ */
+
+function fillOptCards(){
+  const s = $('#optCard'); if (!s) return;
+  const v = s.value;
+  s.innerHTML = '<option value="">— kart seç —</option>' +
+    cards.map(c => '<option value="' + c.card_id + '">' + esc(c.owner) + '</option>').join('');
+  s.value = v;
+}
+
+$('#optCard').addEventListener('change', () => {
+  const c = getCard($('#optCard').value);
+  if (!c){ $('#optForm').classList.add('hidden'); return; }
+  $('#optForm').classList.remove('hidden');
+  $('#optLimit').value = c.monthLimit || 0;
+  $('#optFreeze').textContent = c.frozen ? 'ÇÖZ' : 'DONDUR';
+  $('#optFamily').textContent = c.family ? 'KALDIR' : 'YAP';
+});
+
+$('#optFreeze').addEventListener('click', () => {
+  const c = getCard($('#optCard').value); if (!c) return;
+  c.frozen = !c.frozen; saveCards();
+  $('#optFreeze').textContent = c.frozen ? 'ÇÖZ' : 'DONDUR';
+  toast(c.owner + (c.frozen ? ' kartı donduruldu ❄️' : ' kartı çözüldü ✅'), c.frozen ? 'warn' : 'ok');
+  renderAll();
+});
+
+$('#optFamily').addEventListener('click', () => {
+  const c = getCard($('#optCard').value); if (!c) return;
+  c.family = !c.family; saveCards();
+  $('#optFamily').textContent = c.family ? 'KALDIR' : 'YAP';
+  toast(c.owner + (c.family ? ' aile kartı yapıldı 👨‍👩‍👧' : ' aile kartı kaldırıldı'), 'ok');
+  renderAll();
+});
+
+$('#optSave').addEventListener('click', () => {
+  const c = getCard($('#optCard').value); if (!c){ toast('Önce kart seç.', 'warn'); return; }
+  c.monthLimit = Math.max(0, Number($('#optLimit').value) || 0);
+  saveCards(); toast(c.owner + ' seçenekleri kaydedildi.', 'ok'); renderAll();
+});
+
+/* ── Aylık harcama toplamı ── */
+function monthSpent(cardId){
+  const d = new Date(); d.setDate(1); d.setHours(0,0,0,0);
+  return txs.filter(t => t.card_id === cardId && t.type === 'payment' && !t.refunded && t.at >= d.getTime())
+            .reduce((s,t) => s + t.amount, 0);
+}
+
+/* ── Yedek hatırlatıcısı ── */
+function backupCheck(){
+  if (!CFG.backup) return;
+  if (Date.now() - (CFG.backupLast || 0) > 7 * DAY){
+    toast('📦 Son yedeklemenin üzerinden 7 gün geçti. Kartlar sekmesinden yedek almayı unutma.', 'warn');
+    CFG.backupLast = Date.now(); saveCfg();
+  }
+}
+
+/* ── Geçmiş tarih filtresi ── */
+let logFrom = 0, logTo = 0;
+$('#logFrom').addEventListener('change', e => { logFrom = e.target.value ? new Date(e.target.value).setHours(0,0,0,0) : 0; renderLog(); });
+$('#logTo').addEventListener('change',   e => { logTo   = e.target.value ? new Date(e.target.value).setHours(23,59,59,999) : 0; renderLog(); });
+$('#logClear').addEventListener('click', () => { logFrom = 0; logTo = 0; $('#logFrom').value=''; $('#logTo').value=''; renderLog(); });
+
+
+/* ═══════════════ KART QR • TERMAL YAZDIRMA • KAMERA ÖDEME ═══════════════ */
+
+let qrCardRef = null;
+
+function showCardQR(c){
+  qrCardRef = c;
+  $('#qrTitle').textContent = c.owner;
+  $('#qrAmount').textContent = isCredit(c) ? 'KREDİ KARTI' : 'BANKA KARTI';
+  $('#qrHint').textContent = 'Bu kodu yazdırıp kartın arkasına yapıştır';
+  makeQR('ALCARD-' + c.card_id);
+  openM('modalQR');
+}
+
+/* PNG indir */
+$('#qrDownload').addEventListener('click', () => {
+  const cv = $('#qrBox').querySelector('canvas');
+  const img = $('#qrBox').querySelector('img');
+  const url = cv ? cv.toDataURL('image/png') : (img ? img.src : null);
+  if (!url){ toast('QR oluşturulamadı.', 'error'); return; }
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'kart-qr-' + (qrCardRef ? qrCardRef.owner.replace(/\s+/g,'-').toLowerCase() : 'kod') + '.png';
+  a.click();
+});
+
+/* Termal yazıcı için yazdırma (58mm kağıda uygun) */
+$('#qrPrint').addEventListener('click', () => {
+  const cv = $('#qrBox').querySelector('canvas');
+  const img = $('#qrBox').querySelector('img');
+  const url = cv ? cv.toDataURL('image/png') : (img ? img.src : null);
+  if (!url){ toast('QR oluşturulamadı.', 'error'); return; }
+  const c = qrCardRef;
+  const w = window.open('', '_blank', 'width=320,height=520');
+  if (!w){ toast('Açılır pencere engellendi.', 'warn'); return; }
+  w.document.write(
+  '<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Kart QR</title><style>'
+  + '@page{size:58mm auto;margin:2mm}'
+  + '*{box-sizing:border-box}body{font-family:ui-monospace,Menlo,Consolas,monospace;background:#fff;color:#000;'
+  + 'width:54mm;margin:0 auto;padding:4px;text-align:center;font-size:11px;line-height:1.4}'
+  + 'h1{font-size:13px;letter-spacing:1px;margin:0 0 1px}'
+  + '.t{font-size:9px;color:#333;margin-bottom:6px}'
+  + 'img{width:46mm;height:46mm;image-rendering:pixelated;display:block;margin:4px auto}'
+  + '.n{font-weight:bold;font-size:13px;margin-top:4px}'
+  + '.id{font-size:8px;color:#555;word-break:break-all;margin-top:2px}'
+  + 'hr{border:0;border-top:1px dashed #000;margin:6px 0}'
+  + '@media print{.noprint{display:none}}'
+  + 'button{width:100%;padding:10px;margin-top:14px;border:0;border-radius:6px;background:#111;color:#fff;font-weight:bold}'
+  + '</style></head><body>'
+  + '<h1>ARIN LİRASI</h1><div class="t">KART TANIMA KODU</div>'
+  + '<img src="' + url + '">'
+  + '<div class="n">' + esc(c ? c.owner : '') + '</div>'
+  + '<div class="t">' + (c && isCredit(c) ? 'KREDİ KARTI' : 'BANKA KARTI') + (c && c.family ? ' • AİLE' : '') + '</div>'
+  + '<hr><div class="id">' + esc(c ? c.card_id : '') + '</div>'
+  + '<button class="noprint" onclick="window.print()">YAZDIR</button>'
+  + '</body></html>');
+  w.document.close();
+});
+
+/* POS: QR ile öde → kamerayı aç, kart QR'ını oku */
+$('#btnQR').addEventListener('click', () => {
+  const amount = amountVal();
+  if (amount <= 0){ toast('Önce tutar girin.', 'warn'); S.error(); return; }
+  startScan(code => {
+    const s = String(code).trim();
+    const m = s.match(/^ALCARD-(.+)$/);
+    const uid = m ? m[1] : s;
+    if (!getCard(uid)){
+      S.error(); buzz([160,80,160]);
+      showResult({ kind:'err', title:'GEÇERSİZ KART KODU!',
+        sub:'Okunan kod sistemde kayıtlı değil.', rows:[['Okunan', s.slice(0,40)]], ms:4000 });
+      return;
+    }
+    processPayment(uid, amount, 'QR ile ödeme');
+  });
+});
+
+function renderAll(){ renderStats(); renderCards(); renderLog(); renderPanel(); renderChips(); refreshCurLabels(); renderSettings(); fillOptCards(); }
+
+/* ───────────────── 19) BAŞLANGIÇ ───────────────── */
+// Ses motorunu ilk kullanıcı etkileşiminde uyandır (tarayıcı autoplay politikası)
+['pointerdown','keydown'].forEach(ev =>
+  window.addEventListener(ev, () => ac(), {once:true, passive:true}));
+
+// Fiziksel klavye desteği (masaüstü test için)
+window.addEventListener('keydown', e => {
+  if (!$('#view-pos').classList.contains('hidden') && $('#modalPrompt').classList.contains('hidden')){
+    if (/^[0-9]$/.test(e.key)) pressKey(e.key);
+    else if (e.key === 'Backspace') pressKey('del');
+    else if (e.key === 'Escape') { digits=''; renderAmount(); }
+    else if (e.key === 'Enter') $('#btnPay').click();
+  }
+  if (e.key === 'Escape'){
+    if (!$('#scanOverlay').classList.contains('hidden')) NFC.stop();
+    if (!$('#resultOverlay').classList.contains('hidden')) hideResult();
+  }
+});
+
+// Sekme arka plana alınırsa NFC taramasını durdur (pil/izin hijyeni)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && NFC.ctrl) NFC.stopReader();
+});
+
+initNfcBadge();
+renderAmount();
+renderAll();
+try {
+  runAutomation(); runCreditCycle(); renderCtype(); applyTheme(); renderAll(); backupCheck();
+  if (SESS && SESS.role === 'merchant') enterMerchant();
+  else showLogin();
+} catch(e){ console.warn('Otomasyon hatası:', e); }
+
+console.log('%cArın Lirası (AL) — Simüle POS hazır.', 'color:#f59e0b;font-weight:bold');
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
